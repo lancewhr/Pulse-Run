@@ -1,5 +1,4 @@
 #include "window.h"
-#include "course.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QDir>
@@ -17,6 +16,7 @@
 #include <QTextStream>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <array>
 #include <functional>
 
 Window::Window() {
@@ -95,7 +95,6 @@ Window::Window() {
     connect(hdr, &QCheckBox::toggled, this, [this](bool v) { m_view->toneMapping = v; m_view->update(); });
     addDouble("Exposure", 1.2f, 0, 5, .1, [this](float v) { m_view->exposure = v; m_view->update(); });
     addDouble("Preview seconds", m_view->previewDuration, 2, 20, .5, [this](float v) { m_view->previewDuration = v; });
-    form->addRow("Course speed", new QLabel(QString::number(pulse::runnerSpeed, 'f', 2) + " m/s (fixed)"));
     auto *mass = addDouble("Demo mass (kg)", 1, .1, 10, .1, [this, resetPhysical](float v) {
         m_view->simulation.parameters.mass = v;
         resetPhysical();
@@ -114,6 +113,7 @@ Window::Window() {
     });
     const std::array<QDoubleSpinBox *, 4> demoPhysics{mass, gravity, restitution, force};
     for (auto *control : demoPhysics) {
+        form->setRowVisible(control, false);
         control->setEnabled(false);
         control->setToolTip("Physics demonstrations only. The playable course uses fixed physics.");
     }
@@ -147,7 +147,7 @@ Window::Window() {
     controls->addWidget(trail);
     connect(trail, &QCheckBox::toggled, this,
             [this](bool value) { m_view->simulation.parameters.trailEnabled = value; });
-    auto *note = new QLabel("Course speed and physics are fixed.\nDemo physics / seed changes reset the scene.\nParticle settings affect new "
+    auto *note = new QLabel("Random seed changes reset the scene.\nParticle settings affect new "
                             "particles.\nClick the viewport before keyboard controls.");
     note->setWordWrap(true);
     controls->addWidget(note);
@@ -172,8 +172,11 @@ Window::Window() {
     scroll->setFixedWidth(354);
     layout->insertWidget(0, scroll);
     setCentralWidget(root);
-    connect(m_scenario, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, demoPhysics](int i) {
-        for (auto *control : demoPhysics) control->setEnabled(i != 0);
+    connect(m_scenario, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, demoPhysics, form](int i) {
+        for (auto *control : demoPhysics) {
+            form->setRowVisible(control, i != 0);
+            control->setEnabled(i != 0);
+        }
         m_view->reset(static_cast<pulse::Scenario>(i));
         m_view->setFocus();
         updateStats();

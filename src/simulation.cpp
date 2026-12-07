@@ -33,7 +33,7 @@ const char *Simulation::description(Scenario s) {
     switch (s) {
     case Scenario::Runner:
         return "Steer with A / D or arrow keys. Avoid coral blocks and missing tiles. SPACE "
-               "starts; R resets. Fixed speed: 12.75 m/s. Watch the sweeping blocks.";
+               "starts; R resets. Watch the sweeping blocks.";
     case Scenario::FreeFall:
         return "Two masses start at equal height with zero velocity. They fall together: gravity "
                "is independent of mass. Reset to repeat.";
