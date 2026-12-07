@@ -1,0 +1,22 @@
+#pragma once
+#include "viewport.h"
+#include <QComboBox>
+#include <QLabel>
+#include <QMainWindow>
+#include <QPushButton>
+#include <QString>
+
+class Window : public QMainWindow {
+  public:
+    Window();
+    Viewport *viewport() const { return m_view; }
+    bool captureSuite(const QString &directory);
+    bool recordSuite(const QString &directory);
+
+  private:
+    void updateStats();
+    Viewport *m_view;
+    QComboBox *m_scenario;
+    QLabel *m_description, *m_stats;
+    QPushButton *m_play;
+};
