@@ -18,7 +18,8 @@ enum class PrimitiveType {
     PRIMITIVE_CONE,
     PRIMITIVE_CYLINDER,
     PRIMITIVE_SPHERE,
-    PRIMITIVE_MESH
+    PRIMITIVE_MESH,
+    PRIMITIVE_SPIKED_CUBE
 };
 
 // Enum of the types of transformations that can be applied
@@ -120,7 +121,7 @@ struct SceneMaterial {
     SceneFileMap textureMap; // Used for texture mapping
     float blend;             // Used for texture mapping
 
-    SceneColor cEmissive; // Not used
+    SceneColor cEmissive{0.f};
     SceneFileMap bumpMap; // Not used
 
     void clear()

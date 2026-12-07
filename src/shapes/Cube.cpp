@@ -1,5 +1,44 @@
 #include "Cube.h"
+#include "Cone.h"
 #include <algorithm>
+
+std::vector<float> Cube::generateSpikedShape() const {
+    constexpr int spikesPerSide = 3;
+    constexpr int spikeSides = 6;
+    constexpr float spikeSpacing = .29f;
+    constexpr glm::vec3 spikeSize(.22f, .18f, .22f);
+    constexpr glm::vec3 up(0.f, 1.f, 0.f);
+    constexpr glm::vec3 faces[] = {up, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    Cone cone;
+    cone.updateParams(1, spikeSides);
+    const auto &spike = cone.generateShape();
+    auto vertices = m_vertexData;
+    vertices.reserve(vertices.size() + 5 * spikesPerSide * spikesPerSide * spike.size());
+
+    for (glm::vec3 outward : faces) {
+        const glm::vec3 tangent = outward == up ? glm::vec3(1.f, 0.f, 0.f) : glm::cross(up, outward);
+        const glm::vec3 bitangent = glm::cross(tangent, outward);
+        const glm::mat3 orientation(tangent, outward, bitangent);
+        const glm::vec3 faceCenter = outward * (.495f + .5f * spikeSize.y);
+        const float firstSpike = -.5f * (spikesPerSide - 1) * spikeSpacing;
+        for (int row = 0; row < spikesPerSide; ++row) {
+            for (int column = 0; column < spikesPerSide; ++column) {
+                const glm::vec3 center = faceCenter + (firstSpike + column * spikeSpacing) * tangent
+                                                   + (firstSpike + row * spikeSpacing) * bitangent;
+                for (size_t i = 0; i < spike.size(); i += 6) {
+                    const glm::vec3 position(spike[i], spike[i + 1], spike[i + 2]);
+                    const glm::vec3 normal(spike[i + 3], spike[i + 4], spike[i + 5]);
+                    const glm::vec3 vertex = center + orientation * (position * spikeSize);
+                    const glm::vec3 vertexNormal = glm::normalize(orientation * (normal / spikeSize));
+                    vertices.insert(vertices.end(), {vertex.x, vertex.y, vertex.z,
+                                                     vertexNormal.x, vertexNormal.y, vertexNormal.z});
+                }
+            }
+        }
+    }
+    return vertices;
+}
 
 void Cube::updateParams(int param1) {
     m_vertexData.clear();

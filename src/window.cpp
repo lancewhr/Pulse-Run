@@ -93,7 +93,7 @@ Window::Window() {
     hdr->setChecked(true);
     controls->addWidget(hdr);
     connect(hdr, &QCheckBox::toggled, this, [this](bool v) { m_view->toneMapping = v; m_view->update(); });
-    addDouble("Exposure", 1.2f, 0, 5, .1, [this](float v) { m_view->exposure = v; m_view->update(); });
+    addDouble("Exposure", m_view->exposure, 0, 5, .1, [this](float v) { m_view->exposure = v; m_view->update(); });
     addDouble("Preview seconds", m_view->previewDuration, 2, 20, .5, [this](float v) { m_view->previewDuration = v; });
     auto *mass = addDouble("Demo mass (kg)", 1, .1, 10, .1, [this, resetPhysical](float v) {
         m_view->simulation.parameters.mass = v;
@@ -117,15 +117,16 @@ Window::Window() {
         control->setEnabled(false);
         control->setToolTip("Physics demonstrations only. The playable course uses fixed physics.");
     }
-    addDouble("Emission / second", 180, 0, 3000, 30,
+    const auto &parameters = m_view->simulation.parameters;
+    addDouble("Emission / second", parameters.emissionRate, 0, 3000, 30,
               [this](float v) { m_view->simulation.parameters.emissionRate = v; });
-    addDouble("Particle lifetime (s)", .9, .1, 5, .1,
+    addDouble("Particle lifetime (s)", parameters.lifetime, .1, 5, .1,
               [this](float v) { m_view->simulation.parameters.lifetime = v; });
-    addDouble("Particle speed", 4, 0, 20, .5,
+    addDouble("Particle speed", parameters.particleSpeed, 0, 20, .5,
               [this](float v) { m_view->simulation.parameters.particleSpeed = v; });
     auto *seed = new QSpinBox;
     seed->setRange(0, 2147483647);
-    seed->setValue(7);
+    seed->setValue(static_cast<int>(parameters.seed));
     seed->setKeyboardTracking(false);
     form->addRow("Random seed", seed);
     connect(seed, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v) {
@@ -135,7 +136,7 @@ Window::Window() {
     auto *limit = new QSpinBox;
     limit->setRange(0, 20000);
     limit->setSingleStep(500);
-    limit->setValue(6000);
+    limit->setValue(static_cast<int>(parameters.particleLimit));
     limit->setKeyboardTracking(false);
     form->addRow("Particle limit", limit);
     connect(limit, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v) {

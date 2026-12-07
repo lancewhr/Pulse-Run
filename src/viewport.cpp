@@ -10,7 +10,14 @@
 #include <QJsonObject>
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/color_space.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+
+namespace {
+
+constexpr QRgb courseAccent = 0xffe396da;
+
+}
 
 Viewport::Viewport(QWidget *parent) : QOpenGLWidget(parent) {
     setFocusPolicy(Qt::StrongFocus);
@@ -155,20 +162,31 @@ void Viewport::updateCamera() {
 }
 
 RenderData Viewport::scene() const {
+    static const glm::vec3 tileColor = glm::convertSRGBToLinear(glm::vec3(0x85, 0x6a, 0x8f) / 255.f);
+    static const glm::vec3 laneEdgeColor = glm::convertSRGBToLinear(glm::vec3(0x2b, 0x20, 0x33) / 255.f);
+    static const glm::vec3 finishGateColor = glm::convertSRGBToLinear(glm::vec3(0x74, 0x55, 0x80) / 255.f);
+    static const glm::vec3 playerColor = glm::convertSRGBToLinear(glm::vec3(0xa8, 0x2f, 0x94) / 255.f);
+    static const glm::vec3 fixedObstacleColor = glm::convertSRGBToLinear(glm::vec3(0x00, 0xdd, 0xff) / 255.f);
+    static const glm::vec3 movingObstacleColor = glm::convertSRGBToLinear(glm::vec3(0xff, 0x45, 0x8f) / 255.f);
+    static const glm::vec3 laneEdgeGlowColor = glm::convertSRGBToLinear(glm::vec3(0xa7, 0x69, 0xb8) / 255.f);
+    static const glm::vec3 finishGateGlowColor = glm::convertSRGBToLinear(glm::vec3(0xe3, 0x96, 0xda) / 255.f);
+    constexpr float laneEdgeGlowStrength = 2.8f;
+    constexpr float finishGateGlowStrength = 2.1f;
+    const bool runner = simulation.scenario == pulse::Scenario::Runner;
     RenderData data{};
-    data.globalData.ka = .7f;
+    data.globalData.ka = runner ? .42f : .7f;
     data.globalData.kd = .8f;
     data.globalData.ks = .35f;
     SceneLightData key{};
     key.type = LightType::LIGHT_DIRECTIONAL;
     key.dir = {-1, -2, -1, 0};
-    key.intensity = 3.5f;
+    key.intensity = runner ? 2.25f : 3.5f;
     key.color = {1, .96f, .91f, 1};
     data.lights.push_back(key);
     SceneLightData fill{};
     fill.type = LightType::LIGHT_DIRECTIONAL;
     fill.dir = {1, -.7f, 1, 0};
-    fill.intensity = 1.8f;
+    fill.intensity = runner ? 1.05f : 1.8f;
     fill.color = {.3f, .55f, .85f, 1};
     data.lights.push_back(fill);
     SceneLightData head{};
@@ -179,7 +197,7 @@ RenderData Viewport::scene() const {
     head.intensity = 90.f;
     data.lights.push_back(head);
     auto shape = [&](PrimitiveType type, glm::vec3 position, glm::vec3 scale, glm::vec3 color,
-                     bool bright = false) {
+                     bool bright = false, glm::vec3 emissive = glm::vec3(0.f)) {
         RenderShapeData object{};
         object.primitive.type = type;
         object.ctm = glm::translate(glm::mat4(1), position) * glm::scale(glm::mat4(1), scale);
@@ -187,28 +205,38 @@ RenderData Viewport::scene() const {
         material.cAmbient = glm::vec4(color * (bright ? 1.4f : .32f), 1);
         material.cDiffuse = glm::vec4(color, 1);
         material.cSpecular = bright ? glm::vec4(.3f) : glm::vec4(.12f);
+        material.cEmissive = glm::vec4(emissive, 0.f);
         material.shininess = 40;
         data.shapes.push_back(object);
     };
     for (const auto &box : simulation.world.boxes) {
-        if (simulation.scenario == pulse::Scenario::Runner && !m_preview) {
+        if (runner && !m_preview) {
             const float relativeZ = box.center.z - simulation.world.bodies[0].position.z;
             if (relativeZ > 18.f || relativeZ < -100.f) continue;
         }
-        shape(PrimitiveType::PRIMITIVE_CUBE, box.center, box.halfSize * 2.f, box.color);
-        if (!box.lethal && simulation.scenario == pulse::Scenario::Runner) {
+        const bool trackTile = runner && !box.lethal;
+        glm::vec3 color = box.color;
+        if (trackTile)
+            color = tileColor;
+        else if (runner)
+            color = box.amplitude.x != 0.f ? movingObstacleColor : fixedObstacleColor;
+        const auto type = runner && box.lethal ? PrimitiveType::PRIMITIVE_SPIKED_CUBE
+                                              : PrimitiveType::PRIMITIVE_CUBE;
+        shape(type, box.center, box.halfSize * 2.f, color);
+        if (trackTile) {
             for (float side : {-1.f, 1.f})
                 shape(PrimitiveType::PRIMITIVE_CUBE,
                       box.center +
                           glm::vec3(side * (box.halfSize.x - .035f), box.halfSize.y + .012f, 0),
-                      {.045f, .025f, box.halfSize.z * 2.f}, {.02f, .55f, .8f}, true);
+                      {.045f, .025f, box.halfSize.z * 2.f}, laneEdgeColor, true,
+                      laneEdgeGlowColor * laneEdgeGlowStrength);
         }
     }
     for (const auto &body : simulation.world.bodies) {
         shape(PrimitiveType::PRIMITIVE_SPHERE, body.position, glm::vec3(body.radius * 2),
-              body.color);
+              runner ? playerColor : body.color);
     }
-    if (simulation.scenario != pulse::Scenario::Runner) {
+    if (!runner) {
         for (int i = -5; i <= 5; ++i) {
             shape(PrimitiveType::PRIMITIVE_CUBE, {static_cast<float>(i), -.09f, 0},
                   {.012f, .012f, 12}, {.14f, .28f, .4f}, true);
@@ -216,11 +244,11 @@ RenderData Viewport::scene() const {
                   {12, .012f, .012f}, {.14f, .28f, .4f}, true);
         }
     } else {
-        shape(PrimitiveType::PRIMITIVE_CUBE, {0, .025f, pulse::finishZ}, {6, .035f, .2f}, {.25f, 1, .65f},
-              true);
+        shape(PrimitiveType::PRIMITIVE_CUBE, {0, .025f, pulse::finishZ}, {6, .035f, .2f}, finishGateColor,
+              true, finishGateGlowColor * finishGateGlowStrength);
         for (float x : {-3.2f, 3.2f})
-            shape(PrimitiveType::PRIMITIVE_CUBE, {x, 1, pulse::finishZ}, {.12f, 2, .12f}, {.25f, 1, .65f},
-                  true);
+            shape(PrimitiveType::PRIMITIVE_CUBE, {x, 1, pulse::finishZ}, {.12f, 2, .12f}, finishGateColor,
+                  true, finishGateGlowColor * finishGateGlowStrength);
     }
     return data;
 }
@@ -234,8 +262,12 @@ void Viewport::paintGL() {
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
         const auto ratio = devicePixelRatioF();
-        glViewport(0, 0, static_cast<int>(width() * ratio), static_cast<int>(height() * ratio));
-        glClearColor(.018f, .028f, .055f, 1);
+        const int outputWidth = qRound(width() * ratio);
+        const int outputHeight = qRound(height() * ratio);
+        const bool runner = simulation.scenario == pulse::Scenario::Runner;
+        const glm::vec3 background = runner ? glm::vec3(.00627274f, .00399033f, .01149735f)
+                                            : glm::vec3(.018f, .028f, .055f);
+        glClearColor(background.r, background.g, background.b, 1);
         const double scale = std::min({1.0, 1280.0 / (width() * ratio), 720.0 / (height() * ratio)});
         if (!m_hdr.begin(qRound(width() * ratio * scale), qRound(height() * ratio * scale))) {
             error = "HDR framebuffer unavailable";
@@ -244,11 +276,25 @@ void Viewport::paintGL() {
             return;
         }
         updateCamera();
-        m_renderer.distanceFade = simulation.scenario == pulse::Scenario::Runner && !m_preview;
+        m_renderer.distanceFade = runner && !m_preview;
         m_renderer.setScene(scene());
         m_renderer.draw(m_camera, 18, 28);
         m_particles.draw(m_camera, simulation.particles);
-        m_hdr.present(defaultFramebufferObject(), toneMapping, exposure, qRound(width() * ratio), qRound(height() * ratio));
+        m_hdr.present(defaultFramebufferObject(), toneMapping, exposure, outputWidth, outputHeight, runner);
+        if (runner) {
+            constexpr GLfloat trackColor[] = {89.f / 255.f, 71.f / 255.f, 80.f / 255.f, 1.f};
+            const GLfloat progressColor[] = {qRed(courseAccent) / 255.f, qGreen(courseAccent) / 255.f,
+                                             qBlue(courseAccent) / 255.f, 1.f};
+            const int barHeight = std::min(outputHeight, qRound(10 * ratio));
+            const int barY = outputHeight - barHeight;
+            const int progressWidth = qRound(outputWidth * simulation.progress());
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, barY, outputWidth, barHeight);
+            glClearBufferfv(GL_COLOR, 0, trackColor);
+            glScissor(0, barY, progressWidth, barHeight);
+            glClearBufferfv(GL_COLOR, 0, progressColor);
+            glDisable(GL_SCISSOR_TEST);
+        }
         const GLenum glError = glGetError();
         if (glError != GL_NO_ERROR && error.isEmpty())
             error = QString("OpenGL error: %1").arg(glError);
@@ -265,22 +311,24 @@ void Viewport::paintGL() {
 void Viewport::hud() {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(QRect(0, 0, width(), 82), QColor(6, 12, 24, 215));
-    painter.setPen(QColor("#dbeaff"));
     QFont font("Segoe UI", 11);
-    font.setBold(true);
-    painter.setFont(font);
-    painter.drawText(22, 29, QString::fromUtf8(pulse::Simulation::name(simulation.scenario)));
-    font.setBold(false);
-    font.setPointSize(10);
-    painter.setFont(font);
-    painter.setPen(QColor("#8ca9c9"));
-    painter.drawText(22, 54,
-                     QString("t = %1 s    particles %2 / %3    substeps %4     Progress " + QString::number(simulation.progress() * 100, 'f', 0) + "%")
-                         .arg(simulation.visualTime, 0, 'f', 2)
-                         .arg(simulation.particles.particles().size())
-                         .arg(simulation.particles.capacity())
-                         .arg(simulation.world.lastSubsteps));
+    if (simulation.scenario != pulse::Scenario::Runner) {
+        painter.fillRect(QRect(0, 0, width(), 82), QColor(6, 12, 24, 215));
+        painter.setPen(QColor("#dbeaff"));
+        font.setBold(true);
+        painter.setFont(font);
+        painter.drawText(22, 29, QString::fromUtf8(pulse::Simulation::name(simulation.scenario)));
+        font.setBold(false);
+        font.setPointSize(10);
+        painter.setFont(font);
+        painter.setPen(QColor("#8ca9c9"));
+        painter.drawText(22, 54,
+                         QString("t = %1 s    particles %2 / %3    substeps %4     Progress " + QString::number(simulation.progress() * 100, 'f', 0) + "%")
+                             .arg(simulation.visualTime, 0, 'f', 2)
+                             .arg(simulation.particles.particles().size())
+                             .arg(simulation.particles.capacity())
+                             .arg(simulation.world.lastSubsteps));
+    }
     QString state;
     if (!error.isEmpty())
         state = error;
@@ -299,7 +347,9 @@ void Viewport::hud() {
         font.setPointSize(13);
         font.setBold(true);
         painter.setFont(font);
-        painter.setPen(error.isEmpty() ? QColor("#61e5e2") : QColor("#ff7f8b"));
+        const QColor stateColor = simulation.scenario == pulse::Scenario::Runner
+                                      ? QColor::fromRgb(courseAccent) : QColor("#61e5e2");
+        painter.setPen(error.isEmpty() ? stateColor : QColor("#ff7f8b"));
         painter.drawText(QRect(15, height() - 65, width() - 30, 60),
                          Qt::AlignCenter | Qt::TextWordWrap, state);
     }
@@ -345,7 +395,8 @@ bool Viewport::verifyMerge(const QString &directory) {
     auto check = [&](const char *name, bool result) { report[name] = result; ok = result && ok; };
     auto capture = [&](const char *name) { repaint(); check(name, grabFramebuffer().save(dir.filePath(QString(name) + ".png"))); };
     reset(pulse::Scenario::Runner); togglePause();
-    for (int i = 0; i < 180; ++i) advanceFrame(1.0 / 60);
+    const int previewCaptureFrames = qRound(previewDuration * 30.f);
+    for (int i = 0; i < previewCaptureFrames; ++i) advanceFrame(1.0 / 60);
     check("preview_holds_player", m_preview && simulation.world.bodies[0].position.z == 2);
     capture("preview");
     togglePause();
@@ -353,7 +404,7 @@ bool Viewport::verifyMerge(const QString &directory) {
     advanceFrame(.2);
     check("preview_pause", paused && m_path.pose(simulation.world.bodies[0].position).position == frozen.position);
     togglePause();
-    for (int i = 0; i < static_cast<int>(std::ceil((previewDuration + 2.f) * 60)) - 180; ++i)
+    for (int i = previewCaptureFrames; i < static_cast<int>(std::ceil((previewDuration + 2.f) * 60)); ++i)
         advanceFrame(1.0 / 60);
     check("handoff_starts_game", !m_preview && simulation.state == pulse::RunState::Playing);
     capture("gameplay");
@@ -364,8 +415,9 @@ bool Viewport::verifyMerge(const QString &directory) {
     const auto position = simulation.world.bodies[0].position;
     togglePause(); advanceFrame(.2);
     check("game_pause", simulation.world.bodies[0].position == position);
+    const float captureExposure = exposure;
     toneMapping = true; exposure = 0; capture("zero_exposure");
-    exposure = 1.2f; capture("hdr");
+    exposure = captureExposure; capture("hdr");
     makeCurrent(); glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDisable(GL_BLEND);
     m_hdr.begin(qRound(width() * devicePixelRatioF()), qRound(height() * devicePixelRatioF()));
     updateCamera(); m_renderer.setScene(scene()); m_renderer.draw(m_camera, 18, 28);

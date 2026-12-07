@@ -18,7 +18,7 @@ class Viewport : public QOpenGLWidget {
     pulse::Simulation simulation;
     bool paused = false;
     bool toneMapping = true;
-    float exposure = 1.2f, previewDuration = 9.f;
+    float exposure = 2.f, previewDuration = 3.f;
     bool previewing() const { return m_preview; }
     QString error;
     float fps = 0;

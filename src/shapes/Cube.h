@@ -8,6 +8,7 @@ class Cube
 public:
     void updateParams(int param1);
     const std::vector<float> &generateShape() const { return m_vertexData; }
+    std::vector<float> generateSpikedShape() const;
 
 private:
     void insertVec3(std::vector<float> &data, glm::vec3 v);

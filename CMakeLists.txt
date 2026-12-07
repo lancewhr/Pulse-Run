@@ -36,6 +36,7 @@ qt6_add_resources(pulse_run Shaders PREFIX "/" FILES
     resources/shaders/default.vert resources/shaders/default.frag
     resources/shaders/particle.vert resources/shaders/particle.frag
     resources/shaders/display.vert resources/shaders/display.frag
+    resources/shaders/bloom_extract.frag resources/shaders/bloom_blur.frag
 )
 if(MINGW)
     target_compile_options(pulse_run PRIVATE -Wno-volatile)

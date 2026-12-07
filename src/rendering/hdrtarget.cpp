@@ -5,19 +5,46 @@
 #include <iostream>
 #include <vector>
 
+namespace {
+
+void attachColorTexture(GLuint texture, int width, int height) {
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+}
+
 void HdrTarget::initialize() {
-    m_shader = ShaderLoader::createShaderProgram(":/resources/shaders/display.vert",
-                                                 ":/resources/shaders/display.frag");
+    const char *vertex = ":/resources/shaders/display.vert";
+    try {
+        m_shader = ShaderLoader::createShaderProgram(vertex, ":/resources/shaders/display.frag");
+        m_extractShader = ShaderLoader::createShaderProgram(vertex, ":/resources/shaders/bloom_extract.frag");
+        m_blurShader = ShaderLoader::createShaderProgram(vertex, ":/resources/shaders/bloom_blur.frag");
+    } catch (...) {
+        release();
+        throw;
+    }
     m_toneMappingLoc = glGetUniformLocation(m_shader, "toneMapping");
     m_exposureLoc = glGetUniformLocation(m_shader, "exposure");
+    m_bloomEnabledLoc = glGetUniformLocation(m_shader, "bloomEnabled");
+    m_blurDirectionLoc = glGetUniformLocation(m_blurShader, "direction");
     glUseProgram(m_shader);
     glUniform1i(glGetUniformLocation(m_shader, "sceneColor"), 0);
+    glUniform1i(glGetUniformLocation(m_shader, "bloomColor"), 1);
     glUseProgram(0);
 
     glGenVertexArrays(1, &m_quad);
     glGenFramebuffers(1, &m_framebuffer);
     glGenTextures(1, &m_color);
     glGenRenderbuffers(1, &m_depth);
+    glGenFramebuffers(2, m_bloomFramebuffers);
+    glGenTextures(2, m_bloomTextures);
 }
 
 bool HdrTarget::begin(int width, int height) {
@@ -27,14 +54,7 @@ bool HdrTarget::begin(int width, int height) {
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     if (width != m_width || height != m_height) {
-        glBindTexture(GL_TEXTURE_2D, m_color);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_color, 0);
-        glBindTexture(GL_TEXTURE_2D, 0);
+        attachColorTexture(m_color, width, height);
 
         glBindRenderbuffer(GL_RENDERBUFFER, m_depth);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
@@ -55,21 +75,73 @@ bool HdrTarget::begin(int width, int height) {
     return true;
 }
 
-void HdrTarget::present(GLuint destination, bool toneMapping, float exposure, int outputWidth, int outputHeight) const {
-    glBindFramebuffer(GL_FRAMEBUFFER, destination);
-    glViewport(0, 0, outputWidth > 0 ? outputWidth : m_width, outputHeight > 0 ? outputHeight : m_height);
+bool HdrTarget::resizeBloom() {
+    const int width = std::max(1, m_width / 4);
+    const int height = std::max(1, m_height / 4);
+    if (width == m_bloomWidth && height == m_bloomHeight)
+        return true;
+
+    m_bloomWidth = m_bloomHeight = 0;
+    for (int i = 0; i < 2; ++i) {
+        glBindFramebuffer(GL_FRAMEBUFFER, m_bloomFramebuffers[i]);
+        attachColorTexture(m_bloomTextures[i], width, height);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            return false;
+    }
+    m_bloomWidth = width;
+    m_bloomHeight = height;
+    return true;
+}
+
+void HdrTarget::drawBloom() const {
+    glViewport(0, 0, m_bloomWidth, m_bloomHeight);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_bloomFramebuffers[0]);
+    glUseProgram(m_extractShader);
+    glBindTexture(GL_TEXTURE_2D, m_color);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    glUseProgram(m_blurShader);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_bloomFramebuffers[1]);
+    glBindTexture(GL_TEXTURE_2D, m_bloomTextures[0]);
+    glUniform2f(m_blurDirectionLoc, 1.f, 0.f);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, m_bloomFramebuffers[0]);
+    glBindTexture(GL_TEXTURE_2D, m_bloomTextures[1]);
+    glUniform2f(m_blurDirectionLoc, 0.f, 1.f);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+void HdrTarget::present(GLuint destination, bool toneMapping, float exposure, int outputWidth, int outputHeight,
+                        bool bloom) {
     const GLboolean framebufferSrgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
     glDisable(GL_FRAMEBUFFER_SRGB); // The display shader does the encoding.
     glDisable(GL_DEPTH_TEST);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(m_quad);
+    const bool bloomEnabled = bloom && resizeBloom();
+    if (bloomEnabled) {
+        drawBloom();
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, m_bloomTextures[0]);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, destination);
+    glViewport(0, 0, outputWidth > 0 ? outputWidth : m_width, outputHeight > 0 ? outputHeight : m_height);
     glUseProgram(m_shader);
     glUniform1i(m_toneMappingLoc, toneMapping);
     glUniform1f(m_exposureLoc, exposure);
-    glActiveTexture(GL_TEXTURE0);
+    glUniform1i(m_bloomEnabledLoc, bloomEnabled);
     glBindTexture(GL_TEXTURE_2D, m_color);
-    glBindVertexArray(m_quad);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
+    if (bloomEnabled) {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glActiveTexture(GL_TEXTURE0);
+    }
     glUseProgram(0);
     glEnable(GL_DEPTH_TEST);
     if (framebufferSrgb) {
@@ -99,5 +171,9 @@ void HdrTarget::release() {
     glDeleteFramebuffers(1, &m_framebuffer);
     glDeleteVertexArrays(1, &m_quad);
     glDeleteProgram(m_shader);
+    glDeleteFramebuffers(2, m_bloomFramebuffers);
+    glDeleteTextures(2, m_bloomTextures);
+    glDeleteProgram(m_extractShader);
+    glDeleteProgram(m_blurShader);
     *this = {};
 }

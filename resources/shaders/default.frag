@@ -28,6 +28,7 @@ uniform vec3 globalCoefficients;
 uniform vec3 ambientColor;
 uniform vec3 diffuseColor;
 uniform vec3 specularColor;
+uniform vec3 emissiveColor;
 uniform float shininess;
 
 float spotFalloff(Light light, vec3 toLight) {
@@ -96,5 +97,6 @@ void main() {
     }
 
     float haze = distanceFade ? smoothstep(65.0, 100.0, length(worldPosition - cameraPosition)) : 0.0;
-    fragColor = vec4(mix(lightScale * color, vec3(0.018, 0.028, 0.055), haze), 1.0);
+    const vec3 fogColor = vec3(0.15995383, 0.07936339, 0.20264028);
+    fragColor = vec4(mix(lightScale * color + emissiveColor, fogColor, haze), 1.0);
 }

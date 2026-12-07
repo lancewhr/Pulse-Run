@@ -13,6 +13,7 @@ void Renderer::initialize() {
     m_view = uniform("view"); m_projection = uniform("projection");
     m_camera = uniform("cameraPosition"); m_ambient = uniform("ambientColor");
     m_diffuse = uniform("diffuseColor"); m_specular = uniform("specularColor");
+    m_emissive = uniform("emissiveColor");
     m_shininess = uniform("shininess"); m_lightCount = uniform("lightCount");
     for (int i = 0; i < 8; ++i) {
         auto location = [&](const char *field) { return uniform(("lights[" + std::to_string(i) + "]." + field).c_str()); };
@@ -48,13 +49,16 @@ void Renderer::setScene(const RenderData &scene) {
     m_lights = scene.lights;
     for (auto &objects : m_objects) objects.clear();
     for (const auto &shape : scene.shapes) {
-        const int type = static_cast<int>(shape.primitive.type);
-        if (type < 0 || type >= 4) continue;
+        const auto primitive = shape.primitive.type;
+        const int index = static_cast<int>(primitive);
+        if (primitive != PrimitiveType::PRIMITIVE_SPIKED_CUBE && (index < 0 || index >= spikedCubeIndex))
+            continue;
+        const int type = primitive == PrimitiveType::PRIMITIVE_SPIKED_CUBE ? spikedCubeIndex : index;
         const auto &material = shape.primitive.material;
         m_objects[type].push_back({shape.ctm, glm::transpose(glm::inverse(glm::mat3(shape.ctm))),
             scene.globalData.ka * glm::vec3(material.cAmbient),
             scene.globalData.kd * glm::vec3(material.cDiffuse),
-            scene.globalData.ks * glm::vec3(material.cSpecular), material.shininess});
+            scene.globalData.ks * glm::vec3(material.cSpecular), glm::vec3(material.cEmissive), material.shininess});
     }
     m_sceneDirty = true;
 }
@@ -69,7 +73,10 @@ void Renderer::updateMeshes(int param1, int param2) {
         m_meshes[index].count = static_cast<GLsizei>(data.size() / 6);
     };
     if (m_param1 != param1) {
-        Cube cube; cube.updateParams(1); upload(0, cube.generateShape());
+        Cube cube;
+        cube.updateParams(1);
+        upload(0, cube.generateShape());
+        upload(spikedCubeIndex, cube.generateSpikedShape());
     }
     Cone cone; cone.updateParams(param1, param2); upload(1, cone.generateShape());
     Cylinder cylinder; cylinder.updateParams(param1, param2); upload(2, cylinder.generateShape());
@@ -110,7 +117,7 @@ void Renderer::draw(const Camera &camera, int param1, int param2) {
     glm::vec3 position = camera.position();
     glUniform3fv(m_camera, 1, &position[0]);
     const Object *lastMaterial = nullptr;
-    for (int type = 0; type < 4; ++type) {
+    for (size_t type = 0; type < m_objects.size(); ++type) {
         if (m_objects[type].empty()) continue;
         glBindVertexArray(m_meshes[type].vao);
         for (const auto &object : m_objects[type]) {
@@ -119,10 +126,12 @@ void Renderer::draw(const Camera &camera, int param1, int param2) {
             if (!lastMaterial || object.ambient != lastMaterial->ambient
                 || object.diffuse != lastMaterial->diffuse
                 || object.specular != lastMaterial->specular
+                || object.emissive != lastMaterial->emissive
                 || object.shininess != lastMaterial->shininess) {
                 glUniform3fv(m_ambient, 1, &object.ambient[0]);
                 glUniform3fv(m_diffuse, 1, &object.diffuse[0]);
                 glUniform3fv(m_specular, 1, &object.specular[0]);
+                glUniform3fv(m_emissive, 1, &object.emissive[0]);
                 glUniform1f(m_shininess, object.shininess);
                 lastMaterial = &object;
             }

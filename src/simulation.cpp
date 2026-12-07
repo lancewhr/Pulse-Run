@@ -2,6 +2,7 @@
 #include "course.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/color_space.hpp>
 
 namespace pulse {
 
@@ -110,10 +111,12 @@ void Simulation::reset(Scenario chosen) {
     world.gravity = {0, -parameters.gravity, 0};
     if (chosen == Scenario::Runner) {
         world.gravity = {0, -9.81f, 0};
+        constexpr float tileHalfWidth = .98f;
+        const glm::vec3 obstacleHalfSize(.735f);
         for (int row = 0; row < courseRows; ++row) {
             for (int lane = -1; lane <= 1; ++lane) {
                 if (missingTile(row, lane)) continue;
-                auto &tile = box({lane * 2.f, -.3f, 2.f - row * 4}, {.98f, .3f, 1.98f});
+                auto &tile = box({lane * 2.f, -.3f, 2.f - row * 4}, {tileHalfWidth, .3f, 1.98f});
                 const float stage = row / 82.f;
                 tile.color = glm::vec3(.10f + .08f * stage, .18f, .28f + .08f * stage);
             }
@@ -122,16 +125,15 @@ void Simulation::reset(Scenario chosen) {
             if (event.kind == Hazard::Blocks) {
                 for (int lane = -1; lane <= 1; ++lane) {
                     if (lane == event.safeLane) continue;
-                    const float halfWidth = event.row >= 37 && lane == 0 ? 1.2f : .62f;
-                    box({lane * 2.f, .7f, rowZ(event.row)}, {halfWidth, .7f, .55f}, true);
+                    box({lane * 2.f, obstacleHalfSize.y, rowZ(event.row)}, obstacleHalfSize, true);
                 }
             } else if (event.kind == Hazard::BlockSweep || event.kind == Hazard::GapBlock) {
-                box({event.fixedLane * 2.f, .7f, rowZ(event.row)}, {.62f, .7f, .55f}, true);
+                box({event.fixedLane * 2.f, obstacleHalfSize.y, rowZ(event.row)}, obstacleHalfSize, true);
             }
             if (hasMover(event.kind)) {
                 const bool fullWidth = event.kind == Hazard::Sweep;
-                auto &obstacle = box({moverCenterX(event), .7f, rowZ(event.row)},
-                                     {.55f, .7f, .55f}, true);
+                auto &obstacle = box({moverCenterX(event), obstacleHalfSize.y, rowZ(event.row)},
+                                     obstacleHalfSize, true);
                 obstacle.amplitude = {fullWidth ? sweepAmplitude : event.localAmplitude, 0, 0};
                 obstacle.angularSpeed = event.angularSpeed;
                 obstacle.phase = sweepPhase(event);
@@ -230,12 +232,13 @@ void Simulation::tick(float dt) {
     }
     particles.update(dt);
     if (parameters.trailEnabled) {
+        static const glm::vec3 runnerTrailColor = glm::convertSRGBToLinear(glm::vec3(0x74, 0x55, 0x80) / 255.f);
         auto e = emitter();
         for (std::size_t i = 0; i < world.bodies.size(); ++i) {
             const auto &b = world.bodies[i];
             if (scenario == Scenario::Runner && state != RunState::Playing)
                 continue;
-            e.color = b.color;
+            e.color = scenario == Scenario::Runner ? runnerTrailColor : b.color;
             const glm::vec3 offset =
                 scenario == Scenario::ParticleLab ? glm::vec3(0, b.radius + .08f, 0) : glm::vec3(0);
             e.velocity = scenario == Scenario::ParticleLab ? glm::vec3(0, 1.8f, 0) : glm::vec3(0);
@@ -244,12 +247,18 @@ void Simulation::tick(float dt) {
         }
     }
     for (const auto &contact : world.contacts) {
+        const bool runnerHitHazard = scenario == Scenario::Runner && contact.lethal;
         if (contact.impactSpeed > 1.2f && visualTime - m_lastImpact > .07) {
-            particles.burst(contact.position, contact.normal, 90, emitter(true));
+            auto e = emitter(true);
+            if (runnerHitHazard) {
+                static const glm::vec3 crashColor = glm::convertSRGBToLinear(glm::vec3(0x5a, 0x41, 0x63) / 255.f);
+                e.color = crashColor;
+            }
+            particles.burst(contact.position, contact.normal, 90, e);
             ++impactCount;
             m_lastImpact = visualTime;
         }
-        if (scenario == Scenario::Runner && state == RunState::Playing && contact.lethal) {
+        if (runnerHitHazard && state == RunState::Playing) {
             state = RunState::Failed;
             world.bodies[0].velocity.z *= .25f;
         }
