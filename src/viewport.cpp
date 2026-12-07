@@ -207,12 +207,6 @@ RenderData Viewport::scene() const {
     for (const auto &body : simulation.world.bodies) {
         shape(PrimitiveType::PRIMITIVE_SPHERE, body.position, glm::vec3(body.radius * 2),
               body.color);
-        if (simulation.scenario == pulse::Scenario::Runner) {
-            const float angle = (2 - body.position.z) / body.radius;
-            glm::vec3 marker(0, std::cos(angle), std::sin(angle));
-            shape(PrimitiveType::PRIMITIVE_SPHERE, body.position + marker * (body.radius * .92f),
-                  glm::vec3(.14f), {1, 1, 1}, true);
-        }
     }
     if (simulation.scenario != pulse::Scenario::Runner) {
         for (int i = -5; i <= 5; ++i) {
@@ -359,9 +353,12 @@ bool Viewport::verifyMerge(const QString &directory) {
     advanceFrame(.2);
     check("preview_pause", paused && m_path.pose(simulation.world.bodies[0].position).position == frozen.position);
     togglePause();
-    for (int i = 0; i < 360; ++i) advanceFrame(1.0 / 60);
+    for (int i = 0; i < static_cast<int>(std::ceil((previewDuration + 2.f) * 60)) - 180; ++i)
+        advanceFrame(1.0 / 60);
     check("handoff_starts_game", !m_preview && simulation.state == pulse::RunState::Playing);
     capture("gameplay");
+    check("fixed_forward_speed", std::abs(simulation.world.bodies[0].velocity.z + pulse::runnerSpeed) < .001f);
+    check("course_interface", window()->grab().save(dir.filePath("course_interface.png")));
     const auto follow = m_path.pose(simulation.world.bodies[0].position);
     check("camera_directly_behind", std::abs(follow.position.x - simulation.world.bodies[0].position.x) < .0001f);
     const auto position = simulation.world.bodies[0].position;
@@ -392,10 +389,17 @@ bool Viewport::verifyMerge(const QString &directory) {
     reset(pulse::Scenario::Runner); simulation.start();
     for (int i = 0; i < 3600 && simulation.state == pulse::RunState::Playing; ++i) {
         const auto &b = simulation.world.bodies[0];
-        simulation.steering = glm::clamp((pulse::routeTarget(b.position.z) - b.position.x) * 3 - b.velocity.x, -1.f, 1.f);
-        for (int step = 0; step < 2; ++step) simulation.tick(1.f/120);
+        const float error = pulse::routeTarget(b.position.z) - b.position.x - b.velocity.x / pulse::steeringDamping;
+        m_left = error < -.12f;
+        m_right = error > .12f;
+        advanceFrame(1.0 / 60);
+        if (i == 620) capture("local_combo");
+        if (i == 700) capture("cliff_combo");
+        if (i == 820) capture("sweeper_approach");
+        if (i == 1090) capture("cliff_mover");
         if (i == 1300) capture("late_course");
     }
+    m_left = m_right = false;
     check("full_course_complete", simulation.state == pulse::RunState::Complete && simulation.progress() == 1);
     capture("complete");
     const auto terminal = simulation.world.bodies[0].position;

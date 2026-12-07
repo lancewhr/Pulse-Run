@@ -33,7 +33,7 @@ const char *Simulation::description(Scenario s) {
     switch (s) {
     case Scenario::Runner:
         return "Steer with A / D or arrow keys. Avoid coral blocks and missing tiles. SPACE "
-               "starts; R resets. Finish the progressive course.";
+               "starts; R resets. Fixed speed: 12.75 m/s. Watch the sweeping blocks.";
     case Scenario::FreeFall:
         return "Two masses start at equal height with zero velocity. They fall together: gravity "
                "is independent of mass. Reset to repeat.";
@@ -90,7 +90,7 @@ EmitterSettings Simulation::emitter(bool spark) const {
     e.speed = parameters.particleSpeed;
     if (spark) {
         e.color = {1, .62f, .15f};
-        e.gravity = {0, -parameters.gravity * .5f, 0};
+        e.gravity = {0, -(scenario == Scenario::Runner ? 9.81f : parameters.gravity) * .5f, 0};
         e.drag = .4f;
         e.size = .10f;
     }
@@ -109,33 +109,38 @@ void Simulation::reset(Scenario chosen) {
     state = chosen == Scenario::Runner ? RunState::Ready : RunState::Playing;
     world.gravity = {0, -parameters.gravity, 0};
     if (chosen == Scenario::Runner) {
+        world.gravity = {0, -9.81f, 0};
         for (int row = 0; row < courseRows; ++row) {
             for (int lane = -1; lane <= 1; ++lane) {
-                bool hole = false;
-                for (const auto &gate : courseGates) {
-                    if (gate.row >= 81) continue;
-                    // Early gates have one gap; late gates also remove a second lane.
-                    if (row == gate.row && lane != gate.safeLane &&
-                        (lane == (gate.safeLane == 0 ? -1 : 0) || row >= 51)) hole = true;
-                }
-                if (hole) continue;
+                if (missingTile(row, lane)) continue;
                 auto &tile = box({lane * 2.f, -.3f, 2.f - row * 4}, {.98f, .3f, 1.98f});
                 const float stage = row / 82.f;
                 tile.color = glm::vec3(.10f + .08f * stage, .18f, .28f + .08f * stage);
             }
         }
-        for (const auto &gate : courseGates) {
-            if (gate.row >= 81) continue;
-            const int blocked = gate.safeLane == -1 ? 1 : -1;
-            auto &obstacle = box({blocked * 2.f, .7f, 2.f - gate.row * 4.f},
-                                {.62f, .7f, .55f}, true);
-            if (gate.row >= 34 && gate.row % 2 == 0) {
-                // Confined to the unsafe side, leaving the designated route open.
-                obstacle.amplitude = {.38f, 0, 0};
-                obstacle.angularSpeed = 1.3f + gate.row * .012f;
+        for (const auto &event : courseEvents) {
+            if (event.kind == Hazard::Blocks) {
+                for (int lane = -1; lane <= 1; ++lane) {
+                    if (lane == event.safeLane) continue;
+                    const float halfWidth = event.row >= 37 && lane == 0 ? 1.2f : .62f;
+                    box({lane * 2.f, .7f, rowZ(event.row)}, {halfWidth, .7f, .55f}, true);
+                }
+            } else if (event.kind == Hazard::BlockSweep || event.kind == Hazard::GapBlock) {
+                box({event.fixedLane * 2.f, .7f, rowZ(event.row)}, {.62f, .7f, .55f}, true);
+            }
+            if (hasMover(event.kind)) {
+                const bool fullWidth = event.kind == Hazard::Sweep;
+                auto &obstacle = box({moverCenterX(event), .7f, rowZ(event.row)},
+                                     {.55f, .7f, .55f}, true);
+                obstacle.amplitude = {fullWidth ? sweepAmplitude : event.localAmplitude, 0, 0};
+                obstacle.angularSpeed = event.angularSpeed;
+                obstacle.phase = sweepPhase(event);
+                obstacle.center += obstacle.amplitude * std::sin(obstacle.phase);
+                obstacle.color = {1.f, .48f, .12f};
             }
         }
         auto &player = body({0, .4501f, 2});
+        player.mass = 1;
         player.restitution = 0;
         player.friction = 0;
     } else if (chosen == Scenario::FreeFall) {
@@ -164,7 +169,7 @@ void Simulation::reset(Scenario chosen) {
     } else if (chosen == Scenario::Gap) {
         box({0, -.3f, 2}, {2, .3f, 4});
         box({0, -.3f, -10}, {2, .3f, 3});
-        auto &b = body({0, .4501f, 4}, {0, 0, -parameters.forwardSpeed});
+        auto &b = body({0, .4501f, 4}, {0, 0, -runnerSpeed});
         b.friction = 0;
         b.restitution = 0;
     } else if (chosen == Scenario::FastCollision) {
@@ -193,8 +198,11 @@ void Simulation::reset(Scenario chosen) {
 }
 
 void Simulation::start() {
-    if (state == RunState::Ready)
+    if (state == RunState::Ready) {
         state = RunState::Playing;
+        if (scenario == Scenario::Runner)
+            world.bodies[0].velocity.z = -runnerSpeed;
+    }
 }
 
 void Simulation::tick(float dt) {
@@ -209,13 +217,17 @@ void Simulation::tick(float dt) {
     visualTime += dt;
     if (scenario == Scenario::Runner && state == RunState::Playing) {
         auto &b = world.bodies[0];
-        b.force.x = steering * 28.f - b.velocity.x * 7.f;
-        b.force.z = b.mass * 12.f * (-parameters.forwardSpeed - b.velocity.z);
+        b.force.x = steering * steeringAcceleration - b.velocity.x * steeringDamping;
+        b.velocity.z = -runnerSpeed;
     }
     if (scenario == Scenario::ForceMass)
         for (auto &b : world.bodies)
             b.force = {0, 0, -parameters.force};
     world.step(dt);
+    if (scenario == Scenario::Runner) {
+        // Enforce the runner's forward drive after small impulses at tile seams.
+        world.bodies[0].velocity.z = -runnerSpeed;
+    }
     particles.update(dt);
     if (parameters.trailEnabled) {
         auto e = emitter();

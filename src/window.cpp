@@ -1,4 +1,5 @@
 #include "window.h"
+#include "course.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QDir>
@@ -83,6 +84,7 @@ Window::Window() {
         form->addRow(label, spin);
         connect(spin, qOverload<double>(&QDoubleSpinBox::valueChanged), this,
                 [changed](double v) { changed(static_cast<float>(v)); });
+        return spin;
     };
     auto resetPhysical = [this] {
         m_view->reset(static_cast<pulse::Scenario>(m_scenario->currentIndex()));
@@ -92,27 +94,29 @@ Window::Window() {
     controls->addWidget(hdr);
     connect(hdr, &QCheckBox::toggled, this, [this](bool v) { m_view->toneMapping = v; m_view->update(); });
     addDouble("Exposure", 1.2f, 0, 5, .1, [this](float v) { m_view->exposure = v; m_view->update(); });
-    addDouble("Preview seconds", 7, 2, 20, .5, [this](float v) { m_view->previewDuration = v; });
-    addDouble("Mass (kg)", 1, .1, 10, .1, [this, resetPhysical](float v) {
+    addDouble("Preview seconds", m_view->previewDuration, 2, 20, .5, [this](float v) { m_view->previewDuration = v; });
+    form->addRow("Course speed", new QLabel(QString::number(pulse::runnerSpeed, 'f', 2) + " m/s (fixed)"));
+    auto *mass = addDouble("Demo mass (kg)", 1, .1, 10, .1, [this, resetPhysical](float v) {
         m_view->simulation.parameters.mass = v;
         resetPhysical();
     });
-    addDouble("Gravity (m/s^2)", 9.81, 0, 30, .5, [this, resetPhysical](float v) {
+    auto *gravity = addDouble("Demo gravity (m/s^2)", 9.81, 0, 30, .5, [this, resetPhysical](float v) {
         m_view->simulation.parameters.gravity = v;
         resetPhysical();
     });
-    addDouble("Restitution", .65, 0, 1, .05, [this, resetPhysical](float v) {
+    auto *restitution = addDouble("Demo restitution", .65, 0, 1, .05, [this, resetPhysical](float v) {
         m_view->simulation.parameters.restitution = v;
         resetPhysical();
     });
-    addDouble("Test force (N)", 8, 0, 40, 1, [this, resetPhysical](float v) {
+    auto *force = addDouble("Demo force (N)", 8, 0, 40, 1, [this, resetPhysical](float v) {
         m_view->simulation.parameters.force = v;
         resetPhysical();
     });
-    addDouble("Forward speed", 7, 1, 140, .5, [this, resetPhysical](float v) {
-        m_view->simulation.parameters.forwardSpeed = v;
-        resetPhysical();
-    });
+    const std::array<QDoubleSpinBox *, 4> demoPhysics{mass, gravity, restitution, force};
+    for (auto *control : demoPhysics) {
+        control->setEnabled(false);
+        control->setToolTip("Physics demonstrations only. The playable course uses fixed physics.");
+    }
     addDouble("Emission / second", 180, 0, 3000, 30,
               [this](float v) { m_view->simulation.parameters.emissionRate = v; });
     addDouble("Particle lifetime (s)", .9, .1, 5, .1,
@@ -143,7 +147,7 @@ Window::Window() {
     controls->addWidget(trail);
     connect(trail, &QCheckBox::toggled, this,
             [this](bool value) { m_view->simulation.parameters.trailEnabled = value; });
-    auto *note = new QLabel("Physics / seed changes reset the scene.\nParticle settings affect new "
+    auto *note = new QLabel("Course speed and physics are fixed.\nDemo physics / seed changes reset the scene.\nParticle settings affect new "
                             "particles.\nClick the viewport before keyboard controls.");
     note->setWordWrap(true);
     controls->addWidget(note);
@@ -168,7 +172,8 @@ Window::Window() {
     scroll->setFixedWidth(354);
     layout->insertWidget(0, scroll);
     setCentralWidget(root);
-    connect(m_scenario, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int i) {
+    connect(m_scenario, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, demoPhysics](int i) {
+        for (auto *control : demoPhysics) control->setEnabled(i != 0);
         m_view->reset(static_cast<pulse::Scenario>(i));
         m_view->setFocus();
         updateStats();

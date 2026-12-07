@@ -21,7 +21,7 @@ enum class RunState { Ready, Playing, Failed, Complete };
 
 struct Parameters {
     float mass = 1, gravity = 9.81f, restitution = .65f, force = 8;
-    float forwardSpeed = 7, emissionRate = 180, lifetime = .9f, particleSpeed = 4;
+    float emissionRate = 180, lifetime = .9f, particleSpeed = 4;
     std::uint32_t seed = 7;
     std::size_t particleLimit = 6000;
     bool trailEnabled = true;

@@ -2,7 +2,7 @@
 
 Ping Phong: Heran Wang (hwang349) and Qianmo Qin (qqin3).
 
-A finite floating-track runner integrating Heran's rigid-body translation and particles with Qianmo's final P6 HDR and Bezier camera paths. The first merged level is approximately 318 m (about 46 s at the default speed), with a quiet opening and increasing hazard density. This is the first integration version for further level and art refinement.
+A finite floating-track runner integrating Heran's rigid-body translation and particles with Qianmo's final P6 HDR and Bezier camera paths. The level is approximately 318 m (about 24.9 s at its fixed 12.75 m/s), with a quiet opening and increasingly dense, authored hazard sequences inspired by Rolling Sky. This is an integration version for further level and art refinement.
 
 ## Build
 
@@ -21,9 +21,11 @@ $env:PATH = 'C:/Qt/Tools/mingw1310_64/bin;C:/Qt/6.9.3/mingw_64/bin;C:/Qt/Tools/N
 
 ## Play
 
-Click the viewport for keyboard focus. Space or Start plays the course preview (7 s plus 1.5 s handoff); the ball stays at spawn until it ends. Then steer with A/D or Left/Right. Space pauses/resumes preview and gameplay. R or Reset restores ball, obstacles, particles, random seed, clock and camera together. Failure and completion also accept Space to return to the start. B triggers a standalone particle burst.
+Click the viewport for keyboard focus. Space or Start plays the course preview (9 s plus 1.5 s handoff); the ball stays at spawn until it ends. Then steer with A/D or Left/Right. Space pauses/resumes preview and gameplay. R or Reset restores ball, obstacles, particles, random seed, clock and camera together. Failure and completion also accept Space to return to the start. B triggers a standalone particle burst.
 
-Avoid coral blocks and missing tiles. There is no jump. The final green gate marks completion. The native Qt sidebar retains all nine P6 demonstrations and diagnostic controls, and adds tone mapping, exposure and preview duration. Physical/seed changes reset the scene. Speed defaults to 7 m/s; the user's 140 upper limit is retained as an experiment, not a playable difficulty guarantee.
+The 18 authored events mix six patterns: standalone gaps, red barriers, full-width sweepers, red plus two-lane yellow, gap plus red, and gap plus two-lane yellow. Seven encounters use combinations: three fixed/moving pairs, two gap/red pairs and two gap/moving pairs. A combined gap removes one lane for 8 m. Its yellow obstacle traverses both remaining lane centers, with a 2 m center-to-center span, while avoiding the missing lane. Red/yellow pairs similarly exclude the fixed block's lane and sweep across the other two. Eight full-width sweepers span 4 m; five paired sweepers span 2 m instead of the previous 0.8-0.9 m. Frequencies and phases are authored individually, so passage depends on the arrival timing rather than a permanently open third lane. The last section changes from left to right at row 69, back to left at row 73, then returns to the middle at row 77. Holds, smaller corrections and reversals remain elsewhere. Two moving-obstacle approaches hold the incoming lane; eleven require a response to the encounter's mover, red block or gap. Phases freeze on pause and repeat on reset. The ball retains its normal specular highlight and no extra rotating marker. Continuous emitters show the cyan trail while playing; impacts emit orange sparks. Use Burst/B for a manual burst, or choose demonstration 09 to inspect two stationary emitters.
+
+Avoid red/orange blocks and missing tiles. There is no jump. The final green gate marks completion. Forward speed is fixed at 12.75 m/s (1.5 times the previous 8.5); there is no speed slider. Steering response is tuned for this speed, while each sweeper has its own animation frequency. Lateral motion remains force-driven and vertical motion uses gravity/contact physics. The runner uses mass 1, gravity 9.81 and zero restitution. Demo physics controls are disabled during the playable course and remain available for the eight physics/particle demonstrations. The native Qt sidebar also includes tone mapping, exposure and preview duration. Demo physics/seed changes reset the scene.
 
 ## Integration
 
@@ -40,7 +42,7 @@ Avoid coral blocks and missing tiles. There is no jump. The final green gate mar
 & './build/pulse_run.exe' --verify-merge build/merge-check
 ```
 
-27 core tests cover physics/particle correctness and an actually simulated route through the extended course. The integration check exercises the actual viewport update code for preview, pause, handoff, reset and centered camera, then tests HDR values above 1, exposure/comparison renders, full course completion, failure and terminal-state stability. It writes PNGs and `merge_report.json`. The measured gameplay workload includes 120 Hz simulation, rendering, framebuffer readback and GPU completion for 90 frames; it is a local measurement, not a guarantee for other hardware. See `VALIDATION.md` for results.
+33 core tests cover physics/particle correctness, supported obstacle footprints, intended moving-obstacle lanes, mixed responses, fixed runner physics and complete simulated routes. Full sweeps must threaten all three lanes; paired sweeps must threaten both available lanes without entering the excluded lane. Route validation includes 18 runs using only left/right/release commands at 20/30/60 Hz, target offsets of +/-0.1 m and up to 50 ms target-update delay. Every run must include at least three actual large changes above 3.4 m, six small changes of 1.2-2.8 m, and two holds below 0.35 m. Two large changes must occur from row 69 onward. Prefix simulations verify two holds and eleven required responses, including toward/away choices relative to the mover seen 16 m ahead. Each compound encounter is also simulated independently in all three lanes to verify the separate fall/fixed-collision/moving-collision effects and the timed safe lane. Completion requires no impact or fall and checks clearance; this establishes an achievable route with a limited tested margin, not arbitrary input tolerance. Reference targets are never used by player controls. The integration check exercises actual viewport preview, pause, handoff, reset, fixed speed, camera, HDR, discrete-input completion, failure and terminal states. It writes PNGs and `merge_report.json`. The measured workload includes 120 Hz simulation, rendering, readback and GPU completion for 90 frames; it is a local measurement. See `VALIDATION.md` for results.
 
 ## Known limitations
 
@@ -58,5 +60,6 @@ Heran: physics, particles, original P5 renderer/geometry, gameplay and integrati
 - [Particle instancing reference](https://www.opengl-tutorial.org/intermediate-tutorials/billboards-particles/particles-instancing/)
 - [HDR reference](https://learnopengl.com/Advanced-Lighting/HDR)
 - [Bezier camera reference](https://publications.scss.tcd.ie/tech-reports/reports.94/TCD-CS-94-18.pdf)
+- [Rolling Sky publisher description on Nintendo](https://www.nintendo.com/us/store/products/rolling-sky-switch/)
 
 GLM/GLEW are the course-provided dependencies; retain their included license notices.
