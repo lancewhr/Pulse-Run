@@ -1,8 +1,10 @@
 #pragma once
 
+#include "course.h"
 #include "particles.h"
 #include "physics.h"
 #include "shatter.h"
+#include <optional>
 #include <string>
 
 namespace pulse {
@@ -22,6 +24,12 @@ enum class Scenario {
 };
 enum class RunState { Ready, Playing, Failed, Complete };
 
+struct GlassTile {
+    std::size_t boxIndex;
+    bool steppedOn = false;
+    std::optional<float> fallTime;
+};
+
 struct Parameters {
     float mass = 1, gravity = 9.81f, restitution = .65f, force = 8;
     float emissionRate = 180, lifetime = .9f, particleSpeed = 12;
@@ -33,6 +41,7 @@ struct Parameters {
 class Simulation {
   public:
     PhysicsWorld world;
+    Course course = defaultCourse();
     ParticleSystem particles;
     ShatterSystem shatter;
     Parameters parameters;
@@ -50,6 +59,7 @@ class Simulation {
     glm::vec3 focus() const;
     bool runnerScene() const;
     bool runnerStyle() const;
+    const std::vector<GlassTile> &glassTiles() const { return m_glassTiles; }
     static const char *name(Scenario scenario);
     static const char *description(Scenario scenario);
 
@@ -58,6 +68,8 @@ class Simulation {
     Body &body(glm::vec3 position, glm::vec3 velocity = glm::vec3(0));
     EmitterSettings emitter(bool spark = false) const;
     EmitterSettings impactEmitter() const;
+    void updateGlass(float dt, bool checkBall);
+    std::vector<GlassTile> m_glassTiles;
     double m_lastImpact = -1;
 };
 

@@ -1,7 +1,9 @@
 #include "window.h"
 #include "course.h"
+#include "course_editor.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -13,6 +15,7 @@
 #include <QJsonObject>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSlider>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <array>
@@ -63,6 +66,23 @@ Window::Window() {
         m_view->reset(m_view->simulation.scenario);
         m_view->setFocus();
     });
+    auto *editCourse = new QPushButton("Edit Level…");
+    controls->addWidget(editCourse);
+    connect(editCourse, &QPushButton::clicked, this, [this] {
+        if (!m_editor) {
+            m_editor = new CourseEditor(this, [this](const pulse::Course &course) {
+                if (m_scenario->currentIndex() != 0) m_scenario->setCurrentIndex(0);
+                m_view->playtestCourse(course);
+                activateWindow();
+                m_view->setFocus();
+            });
+        }
+        if (!m_view->paused && (m_view->previewing() || m_view->simulation.state == pulse::RunState::Playing))
+            m_view->togglePause();
+        m_editor->show();
+        m_editor->raise();
+        m_editor->activateWindow();
+    });
     auto *form = new QFormLayout;
     form->setVerticalSpacing(9);
     auto addDouble = [&](const QString &label, float value, double low, double high, double step,
@@ -82,6 +102,25 @@ Window::Window() {
     audioEnabled->setChecked(true);
     controls->addWidget(audioEnabled);
     connect(audioEnabled, &QCheckBox::toggled, this, [this](bool enabled) { m_view->audio.setMuted(!enabled); });
+    auto *visualSpeedRow = new QWidget;
+    auto *visualSpeedLayout = new QHBoxLayout(visualSpeedRow);
+    visualSpeedLayout->setContentsMargins(0, 0, 0, 0);
+    auto *visualSpeed = new QSlider(Qt::Horizontal);
+    visualSpeed->setObjectName("visualSpeedSlider");
+    visualSpeed->setAccessibleName("Visual Speed");
+    visualSpeed->setRange(10, 20);
+    visualSpeed->setPageStep(2);
+    visualSpeed->setValue(qRound(m_view->visualSpeed * 10));
+    visualSpeed->setToolTip("1.0× to 2.0×. Changes the view down the track while keeping the gameplay and music timing.");
+    auto *visualSpeedValue = new QLabel(QString("%1×").arg(m_view->visualSpeed, 0, 'f', 1));
+    visualSpeedLayout->addWidget(visualSpeed, 1);
+    visualSpeedLayout->addWidget(visualSpeedValue);
+    form->addRow("Visual Speed", visualSpeedRow);
+    connect(visualSpeed, &QSlider::valueChanged, this, [this, visualSpeedValue](int value) {
+        m_view->visualSpeed = value / 10.f;
+        visualSpeedValue->setText(QString("%1×").arg(m_view->visualSpeed, 0, 'f', 1));
+        m_view->update();
+    });
     auto *hdr = new QCheckBox("HDR tone mapping");
     hdr->setChecked(true);
     controls->addWidget(hdr);
@@ -124,13 +163,14 @@ Window::Window() {
     };
     connect(hide, &QPushButton::clicked, this, toggleControls);
     connect(new QShortcut(QKeySequence(Qt::Key_F1), this), &QShortcut::activated, this, toggleControls);
-    auto selectScenario = [this, form, rate, trail, audioEnabled, preview](int index) {
+    auto selectScenario = [this, form, rate, trail, audioEnabled, visualSpeedRow, preview](int index) {
         if (index < 0) return;
         const auto scenario = static_cast<pulse::Scenario>(m_scenario->itemData(index).toInt());
         const bool game = scenario == pulse::Scenario::Runner;
         const bool particles = game || scenario == pulse::Scenario::TrailLab;
         form->setRowVisible(preview, game);
         audioEnabled->setVisible(game);
+        form->setRowVisible(visualSpeedRow, game);
         form->setRowVisible(rate, particles);
         trail->setVisible(particles);
         m_view->reset(scenario);
@@ -140,6 +180,11 @@ Window::Window() {
     connect(m_scenario, qOverload<int>(&QComboBox::currentIndexChanged), this, selectScenario);
     connect(m_view, &Viewport::statsChanged, this, [this] { updateStats(); });
     selectScenario(0);
+}
+
+void Window::closeEvent(QCloseEvent *event) {
+    if (m_editor && !m_editor->confirmDiscard()) event->ignore();
+    else QMainWindow::closeEvent(event);
 }
 
 void Window::updateStats() {

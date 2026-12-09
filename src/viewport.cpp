@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSlider>
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/color_space.hpp>
@@ -81,13 +82,23 @@ void Viewport::reset(pulse::Scenario s) {
     emit statsChanged();
 }
 
+void Viewport::playtestCourse(const pulse::Course &course) {
+    simulation.course = course;
+    reset(pulse::Scenario::Runner);
+    simulation.start();
+    audio.sync(true, simulation.state, false, false);
+    m_elapsed.restart();
+    emit statsChanged();
+    update();
+}
+
 void Viewport::togglePause() {
     if (simulation.state == pulse::RunState::Failed || simulation.state == pulse::RunState::Complete) {
         reset(simulation.scenario);
         return;
     }
     if (simulation.state == pulse::RunState::Ready && !m_preview) {
-        m_path.start(CameraPathPreset::Course);
+        m_path.start(CameraPathPreset::Course, simulation.course.finishZ() - pulse::gateZ(pulse::defaultFinishRow));
         m_preview = true;
     }
     else
@@ -130,7 +141,7 @@ void Viewport::advanceFrame(double elapsed) {
             if (simulation.scenario == pulse::Scenario::Runner &&
                 (m_preview || simulation.state == pulse::RunState::Playing)) {
                 m_path.advance(static_cast<float>(std::min(elapsed, .25)), previewDuration);
-                if (m_preview && m_path.followElapsed() >= 1.5f) {
+                if (m_preview && m_path.followElapsed() >= CameraPath::handoffDuration) {
                     m_preview = false;
                     simulation.start();
                     m_clock.reset();
@@ -163,14 +174,21 @@ void Viewport::updateCamera() {
         data.look = glm::vec4(-offset, 0);
     }
     data.up = {0, 1, 0, 0};
-    data.heightAngle = .78f;
+    data.heightAngle = simulation.scenario == pulse::Scenario::Runner ? glm::radians(40.f) : .78f;
     m_camera.setData(data);
     m_camera.setProjection(width(), height(), .1f, 500);
 
 }
 
+float Viewport::trackVisualSpeed() const {
+    if (simulation.scenario != pulse::Scenario::Runner) return 1.f;
+    return m_preview ? glm::mix(1.f, visualSpeed, m_path.handoffBlend()) : visualSpeed;
+}
+
 RenderData Viewport::scene() const {
     static const glm::vec3 tileColor = glm::convertSRGBToLinear(glm::vec3(0x85, 0x6a, 0x8f) / 255.f);
+    static const glm::vec3 glassColor = glm::convertSRGBToLinear(glm::vec3(.47f, .75f, .94f));
+    static const glm::vec3 glassRim = glm::convertSRGBToLinear(glm::vec3(.65f, .9f, 1.f));
     static const glm::vec3 laneEdgeColor = glm::convertSRGBToLinear(glm::vec3(0x2b, 0x20, 0x33) / 255.f);
     static const glm::vec3 finishGateColor = glm::convertSRGBToLinear(glm::vec3(0x74, 0x55, 0x80) / 255.f);
     static const glm::vec3 fixedObstacleColor = glm::convertSRGBToLinear(glm::vec3(0x00, 0xdd, 0xff) / 255.f);
@@ -180,6 +198,20 @@ RenderData Viewport::scene() const {
     constexpr float laneEdgeGlowStrength = 2.8f;
     constexpr float finishGateGlowStrength = 2.1f;
     const bool runner = simulation.runnerStyle();
+    const float trackSpeed = trackVisualSpeed();
+    const bool stretchTrack = trackSpeed > 1.f;
+    const float runnerZ = simulation.runnerScene() ? simulation.world.bodies.front().position.z : 0.f;
+    auto visualOffset = [&](float worldZ) {
+        const float offset = worldZ - runnerZ;
+        if (!stretchTrack) return offset;
+        // Keep the contact area at 1× and ease toward the selected longitudinal scale.
+        constexpr float contactDistance = 2.f;
+        constexpr float transition = 4.f;
+        const float distance = std::max(0.f, std::abs(offset) - contactDistance);
+        const float ramp = std::min(distance, transition);
+        const float extra = (trackSpeed - 1.f) * (.5f * ramp * ramp / transition + distance - ramp);
+        return offset + std::copysign(extra, offset);
+    };
     RenderData data{};
     data.globalData.ka = runner ? .42f : .7f;
     data.globalData.kd = .8f;
@@ -205,6 +237,13 @@ RenderData Viewport::scene() const {
     data.lights.push_back(head);
     auto shape = [&](PrimitiveType type, glm::vec3 position, glm::vec3 scale, glm::vec3 color,
                      bool bright = false, glm::vec3 emissive = glm::vec3(0.f)) {
+        if (stretchTrack && type != PrimitiveType::PRIMITIVE_SPHERE) {
+            // Map both edges to keep neighboring tiles and their trim aligned.
+            const float nearEdge = visualOffset(position.z - scale.z * .5f);
+            const float farEdge = visualOffset(position.z + scale.z * .5f);
+            position.z = runnerZ + (nearEdge + farEdge) * .5f;
+            scale.z = farEdge - nearEdge;
+        }
         RenderShapeData object{};
         object.primitive.type = type;
         object.ctm = glm::translate(glm::mat4(1), position) * glm::scale(glm::mat4(1), scale);
@@ -216,10 +255,28 @@ RenderData Viewport::scene() const {
         material.shininess = 40;
         data.shapes.push_back(object);
     };
-    for (const auto &box : simulation.world.boxes) {
+    auto glass = simulation.glassTiles().begin();
+    const auto glassEnd = simulation.glassTiles().end();
+    for (std::size_t index = 0; index < simulation.world.boxes.size(); ++index) {
+        const auto &box = simulation.world.boxes[index];
+        const auto *glassTile = glass != glassEnd && glass->boxIndex == index ? &*glass++ : nullptr;
         if (simulation.runnerScene() && !m_preview) {
-            const float relativeZ = box.center.z - simulation.world.bodies[0].position.z;
-            if (relativeZ - box.halfSize.z > 18.f || relativeZ + box.halfSize.z < -100.f) continue;
+            if (visualOffset(box.center.z - box.halfSize.z) > 18.f ||
+                visualOffset(box.center.z + box.halfSize.z) < -100.f) continue;
+        }
+        if (glassTile) {
+            constexpr float glassFallPlaybackRate = 2.4f;
+            const float t = glassTile->fallTime.value_or(0.f) * glassFallPlaybackRate;
+            if (t >= 1.2f) continue;
+            const glm::vec3 center = box.center + glm::vec3(0, box.halfSize.y - .045f - 5.5f * t * t, 0);
+            shape(PrimitiveType::PRIMITIVE_CUBE, center, {box.halfSize.x * 2, .09f, box.halfSize.z * 2},
+                  glassColor, true, glassColor * .2f);
+            for (float side : {-1.f, 1.f}) {
+                const glm::vec3 rimOffset(side * (box.halfSize.x - .035f), .048f, 0.f);
+                shape(PrimitiveType::PRIMITIVE_CUBE, center + rimOffset,
+                      {.045f, .018f, box.halfSize.z * 2}, glassRim, true, glassRim * 1.5f);
+            }
+            continue;
         }
         const bool trackTile = runner && !box.lethal;
         glm::vec3 color = box.color;
@@ -241,7 +298,7 @@ RenderData Viewport::scene() const {
     }
     for (const auto &body : simulation.world.bodies) {
         if (runner && simulation.shatter.shattered()) continue;
-        shape(PrimitiveType::PRIMITIVE_SPHERE, body.position, glm::vec3(body.radius * 2),
+        shape(PrimitiveType::PRIMITIVE_SPHERE, body.position, glm::vec3(body.radius * 2.5),
               runner ? playerColor : body.color);
     }
     if (!runner) {
@@ -252,10 +309,11 @@ RenderData Viewport::scene() const {
                   {12, .012f, .012f}, {.14f, .28f, .4f}, true);
         }
     } else if (simulation.scenario == pulse::Scenario::Runner) {
-        shape(PrimitiveType::PRIMITIVE_CUBE, {0, .025f, pulse::finishZ}, {6, .035f, .2f}, finishGateColor,
+        const float finishZ = simulation.course.finishZ();
+        shape(PrimitiveType::PRIMITIVE_CUBE, {0, .025f, finishZ}, {6, .035f, .2f}, finishGateColor,
               true, finishGateGlowColor * finishGateGlowStrength);
         for (float x : {-3.2f, 3.2f})
-            shape(PrimitiveType::PRIMITIVE_CUBE, {x, 1, pulse::finishZ}, {.12f, 2, .12f}, finishGateColor,
+            shape(PrimitiveType::PRIMITIVE_CUBE, {x, 1, finishZ}, {.12f, 2, .12f}, finishGateColor,
                   true, finishGateGlowColor * finishGateGlowStrength);
     }
     return data;
@@ -426,6 +484,7 @@ bool Viewport::verifyMerge(const QString &directory) {
         checkPreviewDirection();
     }
     check("preview_holds_player", m_preview && simulation.world.bodies[0].position.z == 2);
+    check("visual_speed_starts_preview_at_1x", trackVisualSpeed() == 1.f);
     check("audio_silent_during_preview", audio.mode() == GameAudio::Mode::Silent);
     capture("preview");
     togglePause();
@@ -433,17 +492,21 @@ bool Viewport::verifyMerge(const QString &directory) {
     advanceFrame(.2);
     check("preview_pause", paused && m_path.pose(simulation.world.bodies[0].position).position == frozen.position);
     togglePause();
+    bool sawVisualSpeedBlend = false;
     for (int i = previewCaptureFrames; i < static_cast<int>(std::ceil((previewDuration + 2.f) * 60)); ++i) {
         advanceFrame(1.0 / 60);
         checkPreviewDirection();
+        const float speed = trackVisualSpeed();
+        if (m_preview && speed > 1.f && speed < visualSpeed) sawVisualSpeedBlend = true;
     }
+    check("visual_speed_blends_before_run", sawVisualSpeedBlend && !m_preview && trackVisualSpeed() == visualSpeed);
     check("preview_never_turns_backwards", previewFacesTrack);
     check("handoff_starts_game", !m_preview && simulation.state == pulse::RunState::Playing);
     check("audio_music_starts_with_ball", audio.mode() == GameAudio::Mode::Music);
     capture("gameplay");
     report["msaa_samples"] = m_hdr.samples();
     check("hdr_multisample_antialiasing", m_hdr.samples() > 1);
-    check("fixed_forward_speed", std::abs(simulation.world.bodies[0].velocity.z + pulse::runnerSpeed) < .001f);
+    check("fixed_forward_speed", std::abs(simulation.world.bodies[0].velocity.z + simulation.course.forwardSpeed()) < .001f);
     check("course_interface", window()->grab().save(dir.filePath("course_interface.png")));
     const auto follow = m_path.pose(simulation.world.bodies[0].position);
     check("camera_directly_behind", std::abs(follow.position.x - simulation.world.bodies[0].position.x) < .0001f);
@@ -451,6 +514,26 @@ bool Viewport::verifyMerge(const QString &directory) {
     togglePause(); advanceFrame(.2);
     check("game_pause", simulation.world.bodies[0].position == position);
     check("audio_pauses_with_game", audio.paused());
+    const auto visualCheckTime = simulation.world.time;
+    auto *speedSlider = window()->findChild<QSlider *>("visualSpeedSlider");
+    check("visual_speed_slider_range_and_default", speedSlider && speedSlider->minimum() == 10 &&
+          speedSlider->maximum() == 20 && speedSlider->value() == 15 && visualSpeed == 1.5f);
+    if (speedSlider) {
+        const int previousValue = speedSlider->value();
+        const auto defaultFrame = grabFramebuffer();
+        speedSlider->setValue(10);
+        const bool standardSpeed = visualSpeed == 1.f;
+        const auto standardFrame = grabFramebuffer();
+        speedSlider->setValue(20);
+        const bool fastestSpeed = visualSpeed == 2.f;
+        const auto fastestFrame = grabFramebuffer();
+        check("visual_speed_changes_gameplay_view", standardSpeed && fastestSpeed && !defaultFrame.isNull() &&
+              !standardFrame.isNull() && !fastestFrame.isNull() && standardFrame != defaultFrame &&
+              defaultFrame != fastestFrame && standardFrame != fastestFrame);
+        speedSlider->setValue(previousValue);
+    }
+    check("visual_speed_leaves_run_and_audio_untouched", simulation.world.time == visualCheckTime &&
+          simulation.world.bodies.front().position == position && audio.paused());
     const float captureExposure = exposure;
     toneMapping = true; exposure = 0; capture("zero_exposure");
     exposure = captureExposure; capture("hdr");
@@ -477,7 +560,7 @@ bool Viewport::verifyMerge(const QString &directory) {
     reset(pulse::Scenario::Runner); simulation.start();
     for (int i = 0; i < 3600 && simulation.state == pulse::RunState::Playing; ++i) {
         const auto &b = simulation.world.bodies[0];
-        const float error = pulse::routeTarget(b.position.z) - b.position.x - b.velocity.x / pulse::steeringDamping;
+        const float error = simulation.course.routeTarget(b.position.z) - b.position.x - b.velocity.x / pulse::steeringDamping;
         m_left = error < -.12f;
         m_right = error > .12f;
         advanceFrame(1.0 / 60);

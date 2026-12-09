@@ -20,11 +20,13 @@ class Viewport : public QOpenGLWidget {
     GameAudio audio;
     bool paused = false;
     bool toneMapping = true;
+    float visualSpeed = 1.5f;
     float exposure = 2.f, previewDuration = 3.f;
     bool previewing() const { return m_preview; }
     QString error;
     float fps = 0;
     void reset(pulse::Scenario scenario);
+    void playtestCourse(const pulse::Course &course);
     void togglePause();
     void burst();
     void prepareCapture(pulse::Scenario scenario, float seconds);
@@ -46,6 +48,7 @@ class Viewport : public QOpenGLWidget {
 
   private:
     RenderData scene() const;
+    float trackVisualSpeed() const;
     void updateCamera();
     void advance();
     void hud();

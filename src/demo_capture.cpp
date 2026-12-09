@@ -95,7 +95,7 @@ bool Viewport::recordPresentationClip(const QString &directory, const QString &e
         if (lifecycle && frame == 390) { previewDuration = 2; togglePause(); }
         if ((gameplay || collision || lifecycle) && simulation.state == pulse::RunState::Playing) {
             const auto &ball = simulation.world.bodies[0];
-            const float target = collision && ball.position.z < -46.f ? 0.f : pulse::routeTarget(ball.position.z);
+            const float target = collision && ball.position.z < -46.f ? 0.f : simulation.course.routeTarget(ball.position.z);
             const float lateralError = target - ball.position.x - ball.velocity.x / pulse::steeringDamping;
             m_left = lateralError < -.12f;
             m_right = lateralError > .12f;

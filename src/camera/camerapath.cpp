@@ -20,7 +20,6 @@ const Segment orbit = {
 };
 
 constexpr float courseJoin = 0.6f; // join in eased path progress
-constexpr float handoffDuration = 1.5f;
 
 const Segment courseFirst = {
     Curve{{{18.f, 32.f, -285.f}, {24.f, 35.f, -190.f}, {9.f, 18.f, -70.f}, {6.f, 12.f, -30.f}}},
@@ -49,8 +48,9 @@ CameraPose evaluate(const Segment &segment, float t) {
 
 // debug
 
-void CameraPath::start(CameraPathPreset preset) {
+void CameraPath::start(CameraPathPreset preset, float finishShift) {
     m_preset = preset;
+    m_finishShift = finishShift;
     m_progress = m_followElapsed = 0.f;
     m_state = State::Playing;
 }
@@ -87,20 +87,29 @@ void CameraPath::advance(float deltaTime, float duration) {
     }
 }
 
+float CameraPath::handoffBlend() const {
+    return glm::smoothstep(0.f, handoffDuration, m_followElapsed);
+}
+
 CameraPose CameraPath::pose(const glm::vec3 &playerPosition) const {
     const float t = glm::smoothstep(0.f, 1.f, m_progress);
     if (m_preset == CameraPathPreset::Orbit) {
         return evaluate(orbit, t);
     }
     if (t < courseJoin) {
-        return evaluate(courseFirst, t / courseJoin);
+        const float firstProgress = t / courseJoin;
+        auto pose = evaluate(courseFirst, firstProgress);
+        const float shift = m_finishShift * (1.f - glm::smoothstep(0.f, 1.f, firstProgress));
+        pose.position.z += shift;
+        pose.target.z += shift;
+        return pose;
     }
 
     const CameraPose cinematic = evaluate(courseSecond, (t - courseJoin) / (1.f - courseJoin));
     const CameraPose follow{playerPosition + glm::vec3(0.f, 6.f, 10.f),
                             playerPosition + glm::vec3(0.f, .25f, -4.f)};
 
-    const float blend = glm::smoothstep(0.f, handoffDuration, m_followElapsed);
+    const float blend = handoffBlend();
     return {GraphicsMath::mix(cinematic.position, follow.position, blend),
             GraphicsMath::mix(cinematic.target, follow.target, blend)};
 }

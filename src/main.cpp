@@ -35,8 +35,11 @@ int main(int argc, char **argv) {
     parser.addOption(record);
     parser.process(app);
     Window window;
-    if (parser.isSet(verify) || parser.isSet(capture) || parser.isSet(record) || parser.isSet(demo))
+    if (parser.isSet(verify) || parser.isSet(capture) || parser.isSet(record) || parser.isSet(demo)) {
+        window.viewport()->simulation.course = pulse::referenceCourse();
+        window.viewport()->reset(pulse::Scenario::Runner);
         window.viewport()->audio.setOutputEnabled(false);
+    }
     window.show();
     if (parser.isSet(demo))
         QTimer::singleShot(600, &window, [&] {

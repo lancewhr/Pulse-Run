@@ -6,6 +6,8 @@
 #include <QPushButton>
 #include <QString>
 
+class CourseEditor;
+
 class Window : public QMainWindow {
   public:
     Window();
@@ -14,10 +16,14 @@ class Window : public QMainWindow {
     bool recordSuite(const QString &directory);
     bool recordPresentation(const QString &directory, const QString &encoder);
 
+  protected:
+    void closeEvent(QCloseEvent *event) override;
+
   private:
     void updateStats();
     Viewport *m_view;
     QComboBox *m_scenario;
     QLabel *m_description, *m_stats;
     QPushButton *m_play;
+    CourseEditor *m_editor = nullptr;
 };

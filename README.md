@@ -32,12 +32,28 @@ The presentation menu contains four choices:
 
 The sidebar contains HDR tone mapping, exposure (0–5), particle emission (0–3000 per second), the trail toggle, opening preview duration (2–20 seconds, default 3), and a game audio on/off switch. Use the computer volume controls to adjust loudness. Controls appear only in relevant scenes. Mass, gravity, force, particle lifetime/speed, random seed and capacity use their existing defaults and are no longer exposed in the presentation interface. B is a manual particle debug shortcut while the ball is intact; it does nothing after shattering, failure or completion. Existing collision particles finish fading after death. The Burst button was removed.
 
-Standalone showcases are silent. Reset or Replay restarts the current scene. For the timed recording plan and English narration, see [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+Standalone showcases are silent. Reset or Replay restarts the current scene.
+
+Adjust **Visual Speed** in the sidebar from **1.0× to 2.0×** during a run or playtest. The default is **1.5×**. The slider stretches the view along the track while keeping the ball speed and music timing the same.
+
+## Edit a course
+
+Open **Edit Level…** in the sidebar. The game and editor start with `levels/course.json`. Choose **Gap**, **Fixed**, or **Moving**, then click an empty cell. Each cell is independent, so the same row can contain all three types. Use **Select** to inspect a cell or right-click to erase it. The grid runs from the finish at the top to the start at the bottom. **Add Row** inserts an empty row directly before the finish and extends the playable course.
+
+Drag with **Select** to select a rectangle of cells. **Erase Selected Cells** (or Delete) clears the rectangle. **Delete Row** or **Delete Rows** removes all three lanes in the selected rows and shortens the course.
+
+Use **Glass** to place a light-blue floor panel. It supports the ball like ordinary floor and drops straight down after the ball rolls completely off it.
+
+Enable **5 rows per 4 beats** to set forward speed from the course BPM. Select a single cell to see the beat at which the runner reaches its row center. The displayed beat includes the first-beat offset.
+
+For a moving block, drag **A** and **B** across the grid or enter positions from `-1` (left) to `1` (right). Set **Beat at A** and the **Round trip** duration. A block with a 4-beat round trip reaches B 2 beats after A, then returns to A. Scrub the beat slider to preview the sweep. Set **BPM** and **First beat offset** to match the WAV and the time of its first beat.
+
+Use **Save** to update the open JSON or **Save As…** to make a copy. **Playtest** starts from the beginning with the current draft, including unsaved edits. When the source checkout is present, the app reads `levels/course.json` again the next time it starts. The build embeds a copy for standalone use. `levels/main.json` is the reference course for scripted validation and captures.
 
 ## Integration
 
 - One fixed 120 Hz simulation controls player physics, obstacle motion and particle updates; camera and audio follow the same lifecycle.
-- The authored course combines fixed obstacles, full-width sweepers, gaps and paired hazards. Discrete-input route tests exercise holds, small changes, large changes and timed crossings through the full course.
+- The bundled JSON course combines fixed obstacles, full-width sweepers, gaps and paired hazards.
 - Connected cubic Bezier curves preview the track and blend into a centered rear camera. The ball remains at spawn until the handoff finishes.
 - Rigid-body translation supplies gravity, steering forces and contacts. Spikes cause one shatter event. Thirty-two convex fragment meshes use ground/obstacle contacts, friction, damping, rotation and sleep; resting debris persists until reset.
 - Continuous pink-purple particles spray behind the ball and respond to gravity and drag. Impact particles burst once. Particles shrink, change color, fade and expire, and render as depth-tested instanced billboards with additive blending.
@@ -48,12 +64,9 @@ Standalone showcases are silent. Reset or Replay restarts the current scene. For
 ## Validation
 
 ```powershell
-& 'C:/Qt/Tools/CMake_64/bin/ctest.exe' --test-dir build --output-on-failure
 & './build/pulse_run.exe' --capture-dir build/captures
 & './build/pulse_run.exe' --verify-merge build/merge-check
 ```
-
-45 core tests cover physics, particles, shattering/debris, complete safe routes, fixed-speed behavior and blocked manual bursts after destruction or terminal states. Audio tests cover assets, preview silence, start/pause/resume, failure/victory once, retry, looping, mute and volume. The visual capture suite also checks presentation-menu mapping and retains the ten internal validation scenes without listing them all in the UI. Existing P6 test sources and scenarios remain available for automated verification.
 
 ## Known limitations
 
@@ -75,9 +88,11 @@ Heran: physics, particles, original P5 renderer/geometry, gameplay and integrati
 
 GLM/GLEW are the course-provided dependencies; retain their included license notices.
 
-## Audio sources
+## Replacing the background music
 
-The synth music and electronic cues are generated by `tools/generate_audio.py`. The victory cue includes an edited excerpt of [Crowd Cheering by SoundsExciting](https://freesound.org/people/SoundsExciting/sounds/365132/), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). See `resources/audio/SOURCES.txt` for provenance. NumPy is needed only to regenerate procedural audio, not to build or run the game.
+Replace `resources/audio/cyber_pulse.wav` with a stereo, 44.1 kHz, signed 16-bit PCM WAV and rebuild `pulse_run`. The game embeds that file, starts it when the run begins, and loops it at the end. For a clean loop, trim the WAV to the intended loop boundaries before replacing it.
+
+The bundled track is “a tiny creature learns to speak” by a tiny creature. The failure and victory clips use the supplied Geometry Dash sounds.
 
 ## Presentation footage export
 

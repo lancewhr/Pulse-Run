@@ -143,6 +143,7 @@ EmitterSettings Simulation::impactEmitter() const {
 void Simulation::reset(Scenario chosen) {
     scenario = chosen;
     world.clear();
+    m_glassTiles.clear();
     particles.reset(parameters.seed);
     shatter.reset();
     particles.setCapacity(parameters.particleLimit);
@@ -155,33 +156,32 @@ void Simulation::reset(Scenario chosen) {
     world.gravity = {0, -(runnerStyle() ? 9.81f : parameters.gravity), 0};
     if (chosen == Scenario::Runner) {
         world.gravity = {0, -9.81f, 0};
-        constexpr float tileHalfWidth = .98f;
-        const glm::vec3 obstacleHalfSize(.735f);
-        for (int row = 0; row < courseRows; ++row) {
+        const glm::vec3 obstacleHalfSize(obstacleHalfWidth);
+        const int floorRows = course.finishRow() + 2;
+        for (int row = 0; row < floorRows; ++row) {
             for (int lane = -1; lane <= 1; ++lane) {
-                if (missingTile(row, lane)) continue;
-                auto &tile = box({lane * 2.f, -.3f, 2.f - row * 4}, {tileHalfWidth, .3f, 1.98f});
-                const float stage = row / 82.f;
+                if (course.editable(row) && course.cell(row, lane).kind == CellKind::Gap) continue;
+                if (course.editable(row) && course.cell(row, lane).kind == CellKind::Glass)
+                    m_glassTiles.push_back({world.boxes.size(), false, std::nullopt});
+                auto &tile = box({lane * 2.f, -.3f, rowZ(row)}, {tileHalfWidth, .3f, 1.98f});
+                const float stage = static_cast<float>(row) / floorRows;
                 tile.color = glm::vec3(.10f + .08f * stage, .18f, .28f + .08f * stage);
             }
         }
-        for (const auto &event : courseEvents) {
-            if (event.kind == Hazard::Blocks) {
-                for (int lane = -1; lane <= 1; ++lane) {
-                    if (lane == event.safeLane) continue;
-                    box({lane * 2.f, obstacleHalfSize.y, rowZ(event.row)}, obstacleHalfSize, true);
-                }
-            } else if (event.kind == Hazard::BlockSweep || event.kind == Hazard::GapBlock) {
-                box({event.fixedLane * 2.f, obstacleHalfSize.y, rowZ(event.row)}, obstacleHalfSize, true);
-            }
-            if (hasMover(event.kind)) {
-                const bool fullWidth = event.kind == Hazard::Sweep;
-                auto &obstacle = box({moverCenterX(event), obstacleHalfSize.y, rowZ(event.row)},
+        for (int row = 1; row < course.finishRow(); ++row) {
+            for (int lane = -1; lane <= 1; ++lane) {
+                const auto &cell = course.cell(row, lane);
+                if (cell.kind == CellKind::Fixed)
+                    box({lane * 2.f, obstacleHalfSize.y, rowZ(row)}, obstacleHalfSize, true);
+                if (cell.kind != CellKind::Moving) continue;
+                const auto motion = course.sweepMotion(cell.motion);
+                auto &obstacle = box({motion.center, obstacleHalfSize.y, rowZ(row)},
                                      obstacleHalfSize, true);
-                obstacle.amplitude = {fullWidth ? sweepAmplitude : event.localAmplitude, 0, 0};
-                obstacle.angularSpeed = event.angularSpeed;
-                obstacle.phase = sweepPhase(event);
-                obstacle.center += obstacle.amplitude * std::sin(obstacle.phase);
+                obstacle.amplitude.x = motion.amplitude;
+                obstacle.angularSpeed = motion.angularSpeed;
+                obstacle.phase = motion.phase;
+                obstacle.center.x = motion.position(0);
+                obstacle.velocity.x = motion.amplitude * motion.angularSpeed * std::cos(motion.phase);
                 obstacle.color = {1.f, .48f, .12f};
             }
         }
@@ -245,7 +245,30 @@ void Simulation::start() {
     if (state == RunState::Ready) {
         state = RunState::Playing;
         if (scenario == Scenario::Runner)
-            world.bodies[0].velocity.z = -runnerSpeed;
+            world.bodies[0].velocity.z = -course.forwardSpeed();
+    }
+}
+
+void Simulation::updateGlass(float dt, bool checkBall) {
+    for (auto &glass : m_glassTiles) {
+        if (glass.fallTime) {
+            *glass.fallTime += dt;
+            continue;
+        }
+        if (!checkBall) continue;
+        if (!glass.steppedOn) {
+            glass.steppedOn = std::ranges::any_of(world.contacts, [&](const Contact &contact) {
+                return contact.body == 0 && !contact.otherIsBody && contact.other == glass.boxIndex &&
+                       contact.normal.y > .5f;
+            });
+        }
+        if (!glass.steppedOn) continue;
+        const auto &box = world.boxes[glass.boxIndex];
+        const auto &ball = world.bodies.front();
+        const glm::vec3 delta = glm::abs(ball.position - box.center);
+        const glm::vec2 outside = glm::max(glm::vec2(delta.x - box.halfSize.x, delta.z - box.halfSize.z),
+                                            glm::vec2(0));
+        if (glm::dot(outside, outside) > ball.radius * ball.radius) glass.fallTime = 0.f;
     }
 }
 
@@ -255,23 +278,26 @@ void Simulation::tick(float dt) {
         return;
     }
     if (runnerScene() && (state == RunState::Failed || state == RunState::Complete)) {
+        updateGlass(dt, false);
         particles.update(dt);
         shatter.update(dt, world.boxes);
         return;
     }
     visualTime += dt;
+    const float forwardSpeed = scenario == Scenario::Runner ? course.forwardSpeed() : runnerSpeed;
     if (runnerScene() && state == RunState::Playing) {
         auto &b = world.bodies[0];
         b.force.x = steering * steeringAcceleration - b.velocity.x * steeringDamping;
-        b.velocity.z = -runnerSpeed;
+        b.velocity.z = -forwardSpeed;
     }
     if (scenario == Scenario::ForceMass)
         for (auto &b : world.bodies)
             b.force = {0, 0, -parameters.force};
     world.step(dt);
+    updateGlass(dt, true);
     if (runnerScene()) {
         // Enforce the runner's forward drive after small impulses at tile seams.
-        world.bodies[0].velocity.z = -runnerSpeed;
+        world.bodies[0].velocity.z = -forwardSpeed;
     }
     particles.update(dt);
     shatter.update(dt, world.boxes);
@@ -312,7 +338,7 @@ void Simulation::tick(float dt) {
     if (runnerScene() && state == RunState::Playing) {
         if (world.bodies[0].position.y < -3)
             state = RunState::Failed;
-        else if (world.bodies[0].position.z < (scenario == Scenario::Runner ? finishZ : -34.f))
+        else if (world.bodies[0].position.z < (scenario == Scenario::Runner ? course.finishZ() : -34.f))
             state = RunState::Complete;
     }
     if (runnerScene() &&
@@ -336,7 +362,7 @@ void Simulation::triggerBurst() {
 float Simulation::progress() const {
     if (scenario != Scenario::Runner || world.bodies.empty())
         return 0;
-    return glm::clamp((2 - world.bodies[0].position.z) / (2.f - finishZ), 0.f, 1.f);
+    return glm::clamp((2 - world.bodies[0].position.z) / (2.f - course.finishZ()), 0.f, 1.f);
 }
 
 glm::vec3 Simulation::focus() const {
