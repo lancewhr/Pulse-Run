@@ -1,5 +1,7 @@
 # Pulse Run
 
+<img width="1256" height="814" alt="Screenshot 2026-12-09 at 02 49 32" src="https://github.com/user-attachments/assets/93877bf9-9973-4ed6-976b-aa5ef1472c55" />
+
 Pulse Run is a 3D obstacle-dodging game inspired by *Rolling Sky*. It combines Heran Wang's rigid-body translation and particles with Qianmo Qin's HDR rendering and Bézier camera paths.
 
 ## Play
