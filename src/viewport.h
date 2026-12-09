@@ -34,7 +34,6 @@ class Viewport : public QOpenGLWidget {
     bool verifyMerge(const QString &directory);
     void advanceFrame(double elapsed);
     bool initialized() const { return m_initialized; }
-    bool recordPresentationClip(const QString &directory, const QString &encoder, const QString &kind, float seconds);
   signals:
     void statsChanged();
 
@@ -64,5 +63,4 @@ class Viewport : public QOpenGLWidget {
     QElapsedTimer m_elapsed, m_fpsClock;
     int m_frameCount = 0;
     bool m_initialized = false, m_left = false, m_right = false;
-    bool m_cleanCapture = false;
 };

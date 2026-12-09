@@ -42,7 +42,7 @@ else()
 endif()
 
 add_executable(pulse_run
-    src/main.cpp src/window.cpp src/window.h src/course_editor.cpp src/viewport.cpp src/viewport.h src/context_cleanup.cpp src/demo_capture.cpp
+    src/main.cpp src/window.cpp src/window.h src/course_editor.cpp src/viewport.cpp src/viewport.h src/context_cleanup.cpp
     src/particle_renderer.cpp src/particle_renderer.h
     src/camera.cpp src/renderer.cpp src/camera/camerapath.cpp src/rendering/hdrtarget.cpp
     src/shapes/Cube.cpp src/shapes/Cone.cpp src/shapes/Cylinder.cpp src/shapes/Sphere.cpp

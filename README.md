@@ -21,7 +21,7 @@ $env:PATH = 'C:/Qt/Tools/mingw1310_64/bin;C:/Qt/6.9.3/mingw_64/bin;C:/Qt/Tools/N
 
 ## Play and presentation
 
-Click the viewport for keyboard focus. Space or Start runs the 3 s course preview and 1.5 s camera handoff, then starts the ball. Steer with A/D or Left/Right; there is no jump. Space pauses/resumes. R or Reset restores the simulation, particles, debris, camera and audio. F1 hides/restores the sidebar for recording.
+Click the viewport for keyboard focus. Space or Start runs the 3 s course preview and 1.5 s camera handoff, then starts the ball. Steer with A/D or Left/Right; there is no jump. Space pauses/resumes. R or Reset restores the simulation, particles, debris, camera and audio. F1 hides/restores the sidebar.
 
 The presentation menu contains four choices:
 
@@ -93,9 +93,3 @@ GLM/GLEW are the course-provided dependencies; retain their included license not
 Replace `resources/audio/cyber_pulse.wav` with a stereo, 44.1 kHz, signed 16-bit PCM WAV and rebuild `pulse_run`. The game embeds that file, starts it when the run begins, and loops it at the end. For a clean loop, trim the WAV to the intended loop boundaries before replacing it.
 
 The bundled track is “a tiny creature learns to speak” by a tiny creature. The failure and victory clips use the supplied Geometry Dash sounds.
-
-## Presentation footage export
-
-`pulse_run --demo-dir <fresh-output-directory> --encoder <absolute-ffmpeg-executable>` exports 1280x720, 30 FPS presentation clips with synchronized raw PCM audio and validation manifests. This separate export path uses the existing game renderer and simulation. Successful clips are cached in the chosen directory, so use a fresh directory after changing game code. The full run uses the validated discrete left/right input replay; slow shots are time-scaled and labeled by the editor.
-
-`tools/assemble_demo.py` assembles the 126-second picture lock, title cards, feature comparisons and member credits. It expects the source clips in `build/demo-footage` and the optional `imageio-ffmpeg` tool package in `build/video-tools`. Neither Python nor FFmpeg is needed for ordinary gameplay. The exported picture lock contains game audio; the final voice mix is pending the two members' recordings.

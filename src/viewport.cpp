@@ -376,7 +376,6 @@ void Viewport::paintGL() {
 }
 
 void Viewport::hud() {
-    if (m_cleanCapture) return;
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     QFont font("Segoe UI", 11);
