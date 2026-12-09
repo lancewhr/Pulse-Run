@@ -1,4 +1,5 @@
 #pragma once
 #include <functional>
+#include <QObject>
 class QOpenGLWidget;
-void connectContextCleanup(QOpenGLWidget *widget, const std::function<void()> &cleanup);
+QMetaObject::Connection connectContextCleanup(QOpenGLWidget *widget, const std::function<void()> &cleanup);

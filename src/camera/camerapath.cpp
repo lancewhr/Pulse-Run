@@ -24,13 +24,13 @@ constexpr float handoffDuration = 1.5f;
 
 const Segment courseFirst = {
     Curve{{{18.f, 32.f, -285.f}, {24.f, 35.f, -190.f}, {9.f, 18.f, -70.f}, {6.f, 12.f, -30.f}}},
-    Curve{{{0.f, 0.f, -300.f}, {0.f, 0.f, -210.f}, {0.f, .2f, -100.f}, {0.f, .5f, -35.f}}}
+    Curve{{{0.f, 0.f, -300.f}, {0.f, 0.f, -210.f}, {0.f, .2f, -100.f}, {0.f, .5f, -54.f}}}
 };
 
 const Segment courseSecond = {
     Curve{{courseFirst.position[3], {4.f, 8.f, -10.f/3.f},
-           {0.f, 7.f, 12.f}, {0.f, 6.45f, 12.f}}},
-    Curve{{courseFirst.target[3], {0.f, .7f, 25.f/3.f}, {0.f, .6f, 0.f}, {0.f, .7f, -2.f}}}
+           {0.f, 7.f, 12.f}, {0.f, 6.4501f, 12.f}}},
+    Curve{{courseFirst.target[3], {0.f, .7f, -70.f/3.f}, {0.f, .7001f, -2.f}, {0.f, .7001f, -2.f}}}
 };
 
 glm::vec3 evaluate(const Curve &curve, float t) {

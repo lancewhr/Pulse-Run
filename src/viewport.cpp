@@ -16,6 +16,7 @@
 namespace {
 
 constexpr QRgb courseAccent = 0xffe396da;
+const glm::vec3 playerColor = glm::convertSRGBToLinear(glm::vec3(0xa8, 0x2f, 0x94) / 255.f);
 
 }
 
@@ -30,11 +31,15 @@ Viewport::Viewport(QWidget *parent) : QOpenGLWidget(parent) {
     m_fpsClock.start();
 }
 
-Viewport::~Viewport() { finish(); }
+Viewport::~Viewport() {
+    QObject::disconnect(m_contextCleanup);
+    finish();
+}
 
 void Viewport::finish() {
     if (!m_initialized || !isValid())
         return;
+    audio.reset();
     makeCurrent();
     m_hdr.release();
     m_particles.finish();
@@ -59,11 +64,12 @@ void Viewport::initializeGL() {
     } catch (const std::exception &e) {
         error = QString::fromUtf8(e.what());
     }
-    connectContextCleanup(this, [this] { finish(); });
+    m_contextCleanup = connectContextCleanup(this, [this] { finish(); });
     updateCamera();
 }
 
 void Viewport::reset(pulse::Scenario s) {
+    audio.reset();
     simulation.reset(s);
     m_path.stop();
     m_preview = false;
@@ -88,6 +94,7 @@ void Viewport::togglePause() {
         paused = !paused;
     m_clock.reset();
     m_elapsed.restart();
+    audio.sync(simulation.scenario == pulse::Scenario::Runner, simulation.state, m_preview, paused);
     emit statsChanged();
     update();
 }
@@ -135,13 +142,14 @@ void Viewport::advanceFrame(double elapsed) {
             paused = true;
         }
     }
+    audio.sync(simulation.scenario == pulse::Scenario::Runner, simulation.state, m_preview, paused);
     update();
     emit statsChanged();
 }
 
 void Viewport::updateCamera() {
     SceneCameraData data{};
-    if (simulation.scenario == pulse::Scenario::Runner) {
+    if (simulation.runnerScene()) {
         auto player = simulation.world.bodies[0].position;
         player.y = .4501f;
         CameraPose pose{player + glm::vec3(0, 6, 10), player + glm::vec3(0, .25f, -4)};
@@ -150,7 +158,7 @@ void Viewport::updateCamera() {
         data.look = glm::vec4(pose.target - pose.position, 0);
     } else {
         const auto target = simulation.focus();
-        const glm::vec3 offset(9, 7, 12);
+        const glm::vec3 offset = simulation.runnerStyle() ? glm::vec3(6, 5, 8) : glm::vec3(9, 7, 12);
         data.pos = glm::vec4(target + offset, 1);
         data.look = glm::vec4(-offset, 0);
     }
@@ -165,14 +173,13 @@ RenderData Viewport::scene() const {
     static const glm::vec3 tileColor = glm::convertSRGBToLinear(glm::vec3(0x85, 0x6a, 0x8f) / 255.f);
     static const glm::vec3 laneEdgeColor = glm::convertSRGBToLinear(glm::vec3(0x2b, 0x20, 0x33) / 255.f);
     static const glm::vec3 finishGateColor = glm::convertSRGBToLinear(glm::vec3(0x74, 0x55, 0x80) / 255.f);
-    static const glm::vec3 playerColor = glm::convertSRGBToLinear(glm::vec3(0xa8, 0x2f, 0x94) / 255.f);
     static const glm::vec3 fixedObstacleColor = glm::convertSRGBToLinear(glm::vec3(0x00, 0xdd, 0xff) / 255.f);
     static const glm::vec3 movingObstacleColor = glm::convertSRGBToLinear(glm::vec3(0xff, 0x45, 0x8f) / 255.f);
     static const glm::vec3 laneEdgeGlowColor = glm::convertSRGBToLinear(glm::vec3(0xa7, 0x69, 0xb8) / 255.f);
     static const glm::vec3 finishGateGlowColor = glm::convertSRGBToLinear(glm::vec3(0xe3, 0x96, 0xda) / 255.f);
     constexpr float laneEdgeGlowStrength = 2.8f;
     constexpr float finishGateGlowStrength = 2.1f;
-    const bool runner = simulation.scenario == pulse::Scenario::Runner;
+    const bool runner = simulation.runnerStyle();
     RenderData data{};
     data.globalData.ka = runner ? .42f : .7f;
     data.globalData.kd = .8f;
@@ -210,9 +217,9 @@ RenderData Viewport::scene() const {
         data.shapes.push_back(object);
     };
     for (const auto &box : simulation.world.boxes) {
-        if (runner && !m_preview) {
+        if (simulation.runnerScene() && !m_preview) {
             const float relativeZ = box.center.z - simulation.world.bodies[0].position.z;
-            if (relativeZ > 18.f || relativeZ < -100.f) continue;
+            if (relativeZ - box.halfSize.z > 18.f || relativeZ + box.halfSize.z < -100.f) continue;
         }
         const bool trackTile = runner && !box.lethal;
         glm::vec3 color = box.color;
@@ -233,6 +240,7 @@ RenderData Viewport::scene() const {
         }
     }
     for (const auto &body : simulation.world.bodies) {
+        if (runner && simulation.shatter.shattered()) continue;
         shape(PrimitiveType::PRIMITIVE_SPHERE, body.position, glm::vec3(body.radius * 2),
               runner ? playerColor : body.color);
     }
@@ -243,7 +251,7 @@ RenderData Viewport::scene() const {
             shape(PrimitiveType::PRIMITIVE_CUBE, {0, -.09f, static_cast<float>(i)},
                   {12, .012f, .012f}, {.14f, .28f, .4f}, true);
         }
-    } else {
+    } else if (simulation.scenario == pulse::Scenario::Runner) {
         shape(PrimitiveType::PRIMITIVE_CUBE, {0, .025f, pulse::finishZ}, {6, .035f, .2f}, finishGateColor,
               true, finishGateGlowColor * finishGateGlowStrength);
         for (float x : {-3.2f, 3.2f})
@@ -264,11 +272,11 @@ void Viewport::paintGL() {
         const auto ratio = devicePixelRatioF();
         const int outputWidth = qRound(width() * ratio);
         const int outputHeight = qRound(height() * ratio);
-        const bool runner = simulation.scenario == pulse::Scenario::Runner;
+        const bool runner = simulation.runnerStyle();
         const glm::vec3 background = runner ? glm::vec3(.00627274f, .00399033f, .01149735f)
                                             : glm::vec3(.018f, .028f, .055f);
         glClearColor(background.r, background.g, background.b, 1);
-        const double scale = std::min({1.0, 1280.0 / (width() * ratio), 720.0 / (height() * ratio)});
+        const double scale = std::min({1.0, 1920.0 / (width() * ratio), 1080.0 / (height() * ratio)});
         if (!m_hdr.begin(qRound(width() * ratio * scale), qRound(height() * ratio * scale))) {
             error = "HDR framebuffer unavailable";
             glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
@@ -279,9 +287,10 @@ void Viewport::paintGL() {
         m_renderer.distanceFade = runner && !m_preview;
         m_renderer.setScene(scene());
         m_renderer.draw(m_camera, 18, 28);
+        m_renderer.drawShatter(m_camera, simulation.shatter, playerColor);
         m_particles.draw(m_camera, simulation.particles);
         m_hdr.present(defaultFramebufferObject(), toneMapping, exposure, outputWidth, outputHeight, runner);
-        if (runner) {
+        if (simulation.scenario == pulse::Scenario::Runner) {
             constexpr GLfloat trackColor[] = {89.f / 255.f, 71.f / 255.f, 80.f / 255.f, 1.f};
             const GLfloat progressColor[] = {qRed(courseAccent) / 255.f, qGreen(courseAccent) / 255.f,
                                              qBlue(courseAccent) / 255.f, 1.f};
@@ -309,6 +318,7 @@ void Viewport::paintGL() {
 }
 
 void Viewport::hud() {
+    if (m_cleanCapture) return;
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     QFont font("Segoe UI", 11);
@@ -322,12 +332,21 @@ void Viewport::hud() {
         font.setPointSize(10);
         painter.setFont(font);
         painter.setPen(QColor("#8ca9c9"));
+        const auto resting = std::count_if(simulation.shatter.shards().begin(), simulation.shatter.shards().end(),
+                                           [](const auto &shard) { return shard.sleeping; });
         painter.drawText(22, 54,
-                         QString("t = %1 s    particles %2 / %3    substeps %4     Progress " + QString::number(simulation.progress() * 100, 'f', 0) + "%")
+                         QString("t = %1 s    particles %2 / %3    shards %4    resting %5")
                              .arg(simulation.visualTime, 0, 'f', 2)
                              .arg(simulation.particles.particles().size())
                              .arg(simulation.particles.capacity())
-                             .arg(simulation.world.lastSubsteps));
+                             .arg(simulation.shatter.shards().size())
+                             .arg(resting));
+        if (simulation.scenario == pulse::Scenario::TrailLab) {
+            painter.setPen(QColor("#efb1ff"));
+            painter.drawText(22, 74, simulation.state == pulse::RunState::Playing
+                ? QString("B: PARTICLE BURST    Bursts: %1").arg(simulation.manualBurstCount)
+                : QString("R: REPLAY PARTICLE SHOWCASE"));
+        }
     }
     QString state;
     if (!error.isEmpty())
@@ -339,7 +358,8 @@ void Viewport::hud() {
     else if (simulation.state == pulse::RunState::Failed)
         state = "RUN ENDED  /  R TO RETRY";
     else if (simulation.state == pulse::RunState::Complete)
-        state = "COURSE COMPLETE  /  R TO REPLAY";
+        state = simulation.scenario == pulse::Scenario::Runner ? "COURSE COMPLETE  /  R TO REPLAY"
+                                                               : "DEMO COMPLETE  /  R TO REPLAY";
     else if (paused)
         state = "PAUSED  /  SPACE TO RESUME";
     if (!state.isEmpty()) {
@@ -396,18 +416,33 @@ bool Viewport::verifyMerge(const QString &directory) {
     auto capture = [&](const char *name) { repaint(); check(name, grabFramebuffer().save(dir.filePath(QString(name) + ".png"))); };
     reset(pulse::Scenario::Runner); togglePause();
     const int previewCaptureFrames = qRound(previewDuration * 30.f);
-    for (int i = 0; i < previewCaptureFrames; ++i) advanceFrame(1.0 / 60);
+    bool previewFacesTrack = true;
+    auto checkPreviewDirection = [&] {
+        const auto pose = m_path.pose(simulation.world.bodies[0].position);
+        previewFacesTrack = previewFacesTrack && pose.target.z < pose.position.z;
+    };
+    for (int i = 0; i < previewCaptureFrames; ++i) {
+        advanceFrame(1.0 / 60);
+        checkPreviewDirection();
+    }
     check("preview_holds_player", m_preview && simulation.world.bodies[0].position.z == 2);
+    check("audio_silent_during_preview", audio.mode() == GameAudio::Mode::Silent);
     capture("preview");
     togglePause();
     const auto frozen = m_path.pose(simulation.world.bodies[0].position);
     advanceFrame(.2);
     check("preview_pause", paused && m_path.pose(simulation.world.bodies[0].position).position == frozen.position);
     togglePause();
-    for (int i = previewCaptureFrames; i < static_cast<int>(std::ceil((previewDuration + 2.f) * 60)); ++i)
+    for (int i = previewCaptureFrames; i < static_cast<int>(std::ceil((previewDuration + 2.f) * 60)); ++i) {
         advanceFrame(1.0 / 60);
+        checkPreviewDirection();
+    }
+    check("preview_never_turns_backwards", previewFacesTrack);
     check("handoff_starts_game", !m_preview && simulation.state == pulse::RunState::Playing);
+    check("audio_music_starts_with_ball", audio.mode() == GameAudio::Mode::Music);
     capture("gameplay");
+    report["msaa_samples"] = m_hdr.samples();
+    check("hdr_multisample_antialiasing", m_hdr.samples() > 1);
     check("fixed_forward_speed", std::abs(simulation.world.bodies[0].velocity.z + pulse::runnerSpeed) < .001f);
     check("course_interface", window()->grab().save(dir.filePath("course_interface.png")));
     const auto follow = m_path.pose(simulation.world.bodies[0].position);
@@ -415,6 +450,7 @@ bool Viewport::verifyMerge(const QString &directory) {
     const auto position = simulation.world.bodies[0].position;
     togglePause(); advanceFrame(.2);
     check("game_pause", simulation.world.bodies[0].position == position);
+    check("audio_pauses_with_game", audio.paused());
     const float captureExposure = exposure;
     toneMapping = true; exposure = 0; capture("zero_exposure");
     exposure = captureExposure; capture("hdr");
@@ -453,15 +489,85 @@ bool Viewport::verifyMerge(const QString &directory) {
     }
     m_left = m_right = false;
     check("full_course_complete", simulation.state == pulse::RunState::Complete && simulation.progress() == 1);
+    check("audio_victory_at_finish", audio.mode() == GameAudio::Mode::Victory);
+    const auto victoryCount = audio.victoryPlays();
+    audio.sync(true, simulation.state, false, false);
+    check("audio_victory_plays_once", audio.victoryPlays() == victoryCount);
     capture("complete");
     const auto terminal = simulation.world.bodies[0].position;
     simulation.tick(.01f);
     check("terminal_player_stable", simulation.world.bodies[0].position == terminal);
     reset(pulse::Scenario::Runner); simulation.start();
+    audio.sync(true, simulation.state, false, false);
     for (int i = 0; i < 1300 && simulation.state == pulse::RunState::Playing; ++i) simulation.tick(1.f/120);
     check("no_input_fails", simulation.state == pulse::RunState::Failed);
-    capture("failure"); reset(pulse::Scenario::Runner);
+    audio.sync(true, simulation.state, false, false);
+    check("audio_failure_on_cliff", audio.mode() == GameAudio::Mode::Failure);
+    capture("failure");
+    reset(pulse::Scenario::Runner); simulation.start();
+    audio.sync(true, simulation.state, false, false);
+    simulation.world.bodies[0].position = {-2, .4501f, pulse::rowZ(18) + 1.2f};
+    for (int i = 0; i < 60 && simulation.state == pulse::RunState::Playing; ++i)
+        simulation.tick(1.f / 120);
+    check("hazard_emits_impact_particles", simulation.state == pulse::RunState::Failed &&
+          simulation.impactCount == 1 && !simulation.particles.particles().empty());
+    const auto failureCount = audio.failurePlays();
+    audio.sync(true, simulation.state, false, false);
+    audio.sync(true, simulation.state, false, false);
+    check("audio_collision_failure_once", audio.mode() == GameAudio::Mode::Failure && audio.failurePlays() == failureCount + 1);
+    check("hazard_shatters_ball", simulation.shatter.shattered() && !simulation.shatter.shards().empty());
+    bool intactBallVisible = false;
+    for (const auto &object : scene().shapes)
+        intactBallVisible = intactBallVisible || object.primitive.type == PrimitiveType::PRIMITIVE_SPHERE;
+    check("shatter_hides_intact_ball", !intactBallVisible);
+    capture("shatter_impact");
+    paused = true;
+    const auto debrisPosition = simulation.shatter.shards().front().position;
+    advanceFrame(.2);
+    check("shatter_pause", simulation.shatter.shards().front().position == debrisPosition);
+    paused = false;
+    for (int i = 0; i < 10; ++i) simulation.tick(1.f / 120);
+    capture("collision_flash");
+    for (int i = 0; i < 26; ++i) simulation.tick(1.f / 120);
+    capture("collision_sparks");
+    for (int i = 0; i < 36; ++i) simulation.tick(1.f / 120);
+    capture("shatter_falling");
+    timer.restart();
+    for (int frame = 0; frame < 90; ++frame) {
+        simulation.tick(1.f / 120); simulation.tick(1.f / 120);
+        if (grabFramebuffer().isNull()) ok = false;
+        makeCurrent(); glFinish(); doneCurrent();
+    }
+    report["shatter_update_and_render_fps"] = 90000.0 / std::max<qint64>(1, timer.elapsed());
+    check("shatter_meets_24fps_local", report["shatter_update_and_render_fps"].toDouble() >= 24.0);
+    for (int i = 0; i < 540; ++i) simulation.tick(1.f / 120);
+    bool debrisResting = false;
+    for (const auto &shard : simulation.shatter.shards()) debrisResting = debrisResting || shard.sleeping;
+    check("shatter_lands_on_course", debrisResting && simulation.shatter.shattered());
+    capture("shatter_settled");
+    reset(pulse::Scenario::TrailLab);
+    auto visibleSupport = [&] {
+        const auto player = simulation.world.bodies[0].position;
+        for (const auto &object : scene().shapes) {
+            if (object.primitive.type != PrimitiveType::PRIMITIVE_CUBE) continue;
+            const glm::vec3 center(object.ctm[3]);
+            const float top = center.y + std::abs(object.ctm[1][1]) * .5f;
+            if (std::abs(top) < .01f &&
+                std::abs(player.x - center.x) <= std::abs(object.ctm[0][0]) * .5f &&
+                std::abs(player.z - center.z) <= std::abs(object.ctm[2][2]) * .5f) return true;
+        }
+        return false;
+    };
+    for (int i = 0; i < 378; ++i) simulation.tick(1.f / 120);
+    check("trail_road_visible_near_end", simulation.state == pulse::RunState::Playing && visibleSupport());
+    capture("trail_near_end");
+    for (int i = 0; i < 240; ++i) simulation.tick(1.f / 120);
+    check("trail_road_visible_after_completion", simulation.state == pulse::RunState::Complete && visibleSupport());
+    capture("trail_complete");
+    reset(pulse::Scenario::Runner);
     check("restart_ready", simulation.state == pulse::RunState::Ready && simulation.world.time == 0);
+    check("restart_restores_ball", !simulation.shatter.shattered() && simulation.shatter.shards().empty());
+    check("audio_reset_is_silent", audio.mode() == GameAudio::Mode::Silent);
     check("no_gl_errors", error.isEmpty());
     report["success"] = ok;
     QFile file(dir.filePath("merge_report.json"));

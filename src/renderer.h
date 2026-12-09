@@ -5,6 +5,8 @@
 #include "camera.h"
 #include "utils/sceneparser.h"
 
+namespace pulse { class ShatterSystem; }
+
 class Renderer {
 public:
     bool distanceFade = true;
@@ -12,6 +14,7 @@ public:
     void finish();
     void setScene(const RenderData &scene);
     void draw(const Camera &camera, int param1, int param2);
+    void drawShatter(const Camera &camera, const pulse::ShatterSystem &system, glm::vec3 shellColor);
 
 private:
     struct Mesh { GLuint vao = 0, vbo = 0; GLsizei count = 0; };
@@ -26,7 +29,8 @@ private:
     void uploadScene();
     GLuint m_shader = 0;
     static constexpr int spikedCubeIndex = 4;
-    std::array<Mesh, spikedCubeIndex + 1> m_meshes{};
+    static constexpr int shardMeshIndex = spikedCubeIndex + 1;
+    std::array<Mesh, shardMeshIndex + 1> m_meshes{};
     std::array<std::vector<Object>, spikedCubeIndex + 1> m_objects;
     std::vector<SceneLightData> m_lights;
     std::array<LightUniforms, 8> m_lightUniforms{};

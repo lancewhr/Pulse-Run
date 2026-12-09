@@ -4,7 +4,9 @@
 #include "shapes/Cone.h"
 #include "shapes/Cylinder.h"
 #include "shapes/Sphere.h"
+#include "shatter.h"
 #include <algorithm>
+#include <glm/gtc/matrix_transform.hpp>
 
 void Renderer::initialize() {
     m_shader = ShaderLoader::createShaderProgram(":/resources/shaders/default.vert", ":/resources/shaders/default.frag");
@@ -80,7 +82,7 @@ void Renderer::updateMeshes(int param1, int param2) {
     }
     Cone cone; cone.updateParams(param1, param2); upload(1, cone.generateShape());
     Cylinder cylinder; cylinder.updateParams(param1, param2); upload(2, cylinder.generateShape());
-    Sphere sphere; sphere.updateParams(param1, param2); upload(3, sphere.generateShape());
+    Sphere sphere; sphere.updateParams(std::max(32, param1), std::max(64, param2)); upload(3, sphere.generateShape());
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     m_param1 = param1; m_param2 = param2;
 }
@@ -139,5 +141,57 @@ void Renderer::draw(const Camera &camera, int param1, int param2) {
         }
     }
     glBindVertexArray(0);
+    glUseProgram(0);
+}
+
+void Renderer::drawShatter(const Camera &camera, const pulse::ShatterSystem &system,
+                            glm::vec3 shellColor) {
+    if (!m_shader || system.shards().empty()) return;
+    std::vector<float> vertices;
+    for (bool interior : {false, true}) {
+        for (const auto &shard : system.shards()) {
+            const glm::mat3 rotation = glm::mat3_cast(shard.orientation);
+            for (const auto &vertex : interior ? shard.interior : shard.shell) {
+                const auto position = shard.position + rotation * vertex.position;
+                const auto normal = rotation * vertex.normal;
+                vertices.insert(vertices.end(), {position.x, position.y, position.z,
+                                                  normal.x, normal.y, normal.z});
+            }
+        }
+    }
+    GLsizei shellCount = 0;
+    for (const auto &shard : system.shards())
+        shellCount += static_cast<GLsizei>(shard.shell.size());
+    const auto totalCount = static_cast<GLsizei>(vertices.size() / 6);
+    auto &mesh = m_meshes[shardMeshIndex];
+    glBindVertexArray(mesh.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STREAM_DRAW);
+    glUseProgram(m_shader);
+    if (m_sceneDirty) uploadScene();
+    const glm::mat4 model(1);
+    const glm::mat3 normal(1);
+    glUniformMatrix4fv(m_model, 1, GL_FALSE, &model[0][0]);
+    glUniformMatrix3fv(m_normal, 1, GL_FALSE, &normal[0][0]);
+    glUniformMatrix4fv(m_view, 1, GL_FALSE, &camera.view()[0][0]);
+    glUniformMatrix4fv(m_projection, 1, GL_FALSE, &camera.projection()[0][0]);
+    const auto cameraPosition = camera.position();
+    glUniform3fv(m_camera, 1, &cameraPosition[0]);
+    glUniform1f(m_shininess, 28.f);
+    const glm::vec3 specular(.15f);
+    glUniform3fv(m_specular, 1, &specular[0]);
+    for (bool interior : {false, true}) {
+        const glm::vec3 color = interior ? glm::mix(shellColor, glm::vec3(.7f, .1f, .8f), .65f) : shellColor;
+        const glm::vec3 ambient = color * .28f;
+        const glm::vec3 diffuse = color * .8f;
+        const glm::vec3 emissive = color * (interior ? .16f : .035f);
+        glUniform3fv(m_ambient, 1, &ambient[0]);
+        glUniform3fv(m_diffuse, 1, &diffuse[0]);
+        glUniform3fv(m_emissive, 1, &emissive[0]);
+        glDrawArrays(GL_TRIANGLES, interior ? shellCount : 0,
+                     interior ? totalCount - shellCount : shellCount);
+    }
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     glUseProgram(0);
 }

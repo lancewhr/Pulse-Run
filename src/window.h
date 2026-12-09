@@ -12,6 +12,7 @@ class Window : public QMainWindow {
     Viewport *viewport() const { return m_view; }
     bool captureSuite(const QString &directory);
     bool recordSuite(const QString &directory);
+    bool recordPresentation(const QString &directory, const QString &encoder);
 
   private:
     void updateStats();

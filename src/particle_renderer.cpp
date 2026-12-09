@@ -18,10 +18,10 @@ void ParticleRenderer::initialize() {
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
     glGenBuffers(1, &m_instances);
     glBindBuffer(GL_ARRAY_BUFFER, m_instances);
-    for (int i = 1; i <= 3; ++i) {
+    for (int i = 1; i <= 4; ++i) {
         glEnableVertexAttribArray(i);
-        const int sizes[] = {0, 3, 4, 1}, offsets[] = {0, 0, 3, 7};
-        glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, 8 * sizeof(float),
+        const int sizes[] = {0, 3, 4, 1, 1}, offsets[] = {0, 0, 3, 7, 8};
+        glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, 9 * sizeof(float),
                               reinterpret_cast<void *>(offsets[i] * sizeof(float)));
         glVertexAttribDivisor(i, 1);
     }
@@ -40,12 +40,12 @@ void ParticleRenderer::finish() {
 void ParticleRenderer::draw(const Camera &camera, const pulse::ParticleSystem &system) {
     if (!m_shader || system.particles().empty())
         return;
-    std::vector<std::array<float, 8>> data;
+    std::vector<std::array<float, 9>> data;
     data.reserve(system.particles().size());
     for (const auto &p : system.particles()) {
         const auto color = p.color();
         data.push_back({p.position.x, p.position.y, p.position.z, color.r, color.g, color.b,
-                        color.a, p.size()});
+                        color.a, p.size(), static_cast<float>(p.style)});
     }
     glUseProgram(m_shader);
     glUniformMatrix4fv(m_view, 1, GL_FALSE, &camera.view()[0][0]);

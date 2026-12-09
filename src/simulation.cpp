@@ -9,23 +9,26 @@ namespace pulse {
 const char *Simulation::name(Scenario s) {
     switch (s) {
     case Scenario::Runner:
-        return "01  Pulse Run / playable course";
+        return "Play / Pulse Run";
     case Scenario::FreeFall:
         return "02  Gravity / free fall";
     case Scenario::ForceMass:
         return "03  Force and mass / F = ma";
-    case Scenario::Bounce:
-        return "04  Platform contact / restitution";
-    case Scenario::MovingObstacle:
-        return "05  Moving obstacle / relative velocity";
     case Scenario::Gap:
-        return "06  Platform edge / falling through a gap";
-    case Scenario::FastCollision:
-        return "07  Fast sphere / thin-wall collision";
-    case Scenario::SphereCollision:
-        return "08  Two spheres / momentum transfer";
+        return "Showcase / cliff fall";
+    case Scenario::SpikeImpact:
+        return "Showcase / shatter and debris";
+    case Scenario::MovingSpike:
+        return "06  Moving spikes / ball shatter";
+    case Scenario::ShardLanding:
+        return "07  Debris / bounce and settle";
+    case Scenario::TrailLab:
+        return "Showcase / particle trail";
+    case Scenario::ParticleBurst:
+        return "09  Impact particles / fade and expire";
     case Scenario::ParticleLab:
-        return "09  Particle laboratory / emitters";
+        return "10  Particle laboratory / two emitters";
+    case Scenario::Count: break;
     }
     return "";
 }
@@ -33,7 +36,7 @@ const char *Simulation::name(Scenario s) {
 const char *Simulation::description(Scenario s) {
     switch (s) {
     case Scenario::Runner:
-        return "Steer with A / D or arrow keys. Avoid coral blocks and missing tiles. SPACE "
+        return "Steer with A / D or arrow keys. Avoid cyan/pink spikes and missing tiles. SPACE "
                "starts; R resets. Watch the sweeping blocks.";
     case Scenario::FreeFall:
         return "Two masses start at equal height with zero velocity. They fall together: gravity "
@@ -41,26 +44,39 @@ const char *Simulation::description(Scenario s) {
     case Scenario::ForceMass:
         return "Equal forces push masses m (cyan) and 2m (gold). Cyan accelerates twice as "
                "quickly. Gravity and friction are disabled.";
-    case Scenario::Bounce:
-        return "A sphere drops onto a platform. Adjust restitution and reset: zero settles; one "
-               "retains impact speed. Low-speed contacts settle.";
-    case Scenario::MovingObstacle:
-        return "A translating coral block strikes a sphere. Contact response uses velocity "
-               "relative to the moving collider; sparks mark the impact.";
     case Scenario::Gap:
-        return "A sphere advances across a platform, loses support, and falls into the gap. Its "
-               "height is simulated, not pinned to the track.";
-    case Scenario::FastCollision:
-        return "A sphere travels at 120 m/s toward a 0.10 m wall. Adaptive substeps detect the "
-               "wall; restitution controls its rebound.";
-    case Scenario::SphereCollision:
-        return "A moving sphere hits a second sphere of twice the mass. Linear collision impulses "
-               "transfer momentum according to both masses.";
+        return "The ball approaches a 12 m cliff at the game's fixed speed. It loses support and falls, "
+               "without shattering. R repeats; SPACE pauses.";
+    case Scenario::SpikeImpact:
+        return "At game speed, the ball hits cyan spikes and breaks once into purple shards plus pink-purple "
+               "sparks. Leave controls untouched to collide; R repeats.";
+    case Scenario::MovingSpike:
+        return "Pink spikes sweep across three lanes. Leave controls untouched for a timed collision, "
+               "or steer with A/D. The same shatter and debris physics apply.";
+    case Scenario::ShardLanding:
+        return "32 solid pieces scatter, bounce, tumble and settle on a finite platform. Pieces beyond "
+               "its edges fall. Resting debris stays until R; SPACE pauses.";
+    case Scenario::TrailLab:
+        return "Inspect the moving pink-purple trail. Press B for an outward particle burst while moving. "
+               "A/D steers; disable Particle trail to inspect bursts alone. R repeats.";
+    case Scenario::ParticleBurst:
+        return "An isolated burst uses the game's exact collision-particle settings. Watch its pink-purple "
+               "color, shrinking size and expiration. B repeats; no continuous emission.";
     case Scenario::ParticleLab:
-        return "Two independent continuous emitters. Change rate, lifetime, speed, seed or "
-               "population limit. B adds a burst; disable trails to watch expiration.";
+        return "Two independent pink-purple emitters. Test rate, lifetime, speed, seed and capacity. "
+               "A small particle limit reveals dropped particles; disable emitters to watch expiration.";
+    case Scenario::Count: break;
     }
     return "";
+}
+
+bool Simulation::runnerScene() const {
+    return scenario == Scenario::Runner || scenario == Scenario::Gap || scenario == Scenario::SpikeImpact ||
+           scenario == Scenario::MovingSpike || scenario == Scenario::TrailLab;
+}
+
+bool Simulation::runnerStyle() const {
+    return scenario != Scenario::FreeFall && scenario != Scenario::ForceMass;
 }
 
 Box &Simulation::box(glm::vec3 center, glm::vec3 halfSize, bool lethal) {
@@ -91,9 +107,35 @@ EmitterSettings Simulation::emitter(bool spark) const {
     e.speed = parameters.particleSpeed;
     if (spark) {
         e.color = {1, .62f, .15f};
-        e.gravity = {0, -(scenario == Scenario::Runner ? 9.81f : parameters.gravity) * .5f, 0};
+        e.gravity = {0, -(runnerStyle() ? 9.81f : parameters.gravity) * .5f, 0};
         e.drag = .4f;
         e.size = .10f;
+    }
+    if (runnerStyle()) {
+        static const glm::vec3 trailColor = glm::convertSRGBToLinear(glm::vec3(0xe4, 0x65, 0xff) / 255.f) * 1.6f;
+        static const glm::vec3 impactColor = glm::convertSRGBToLinear(glm::vec3(0xf0, 0x75, 0xff) / 255.f) * 2.f;
+        e.color = spark ? impactColor : trailColor;
+        e.burstEndColor = e.color * .25f;
+        e.rate *= .75f;
+        e.size = spark ? .15f : .13f;
+        if (spark) e.lifetime *= 1.2f;
+    }
+    if (runnerScene() && !spark) {
+        e.style = ParticleStyle::Spray;
+        e.size = .095f;
+        e.lifetime *= .8f;
+        e.gravity = {0, -1.6f, 0};
+        e.drag = 1.15f;
+    }
+    return e;
+}
+
+EmitterSettings Simulation::impactEmitter() const {
+    auto e = emitter(true);
+    if (runnerStyle()) {
+        e.size *= .65f;
+        e.speed *= .55f;
+        e.lifetime *= .7f;
     }
     return e;
 }
@@ -102,13 +144,15 @@ void Simulation::reset(Scenario chosen) {
     scenario = chosen;
     world.clear();
     particles.reset(parameters.seed);
+    shatter.reset();
     particles.setCapacity(parameters.particleLimit);
     visualTime = 0;
     impactCount = 0;
+    manualBurstCount = 0;
     m_lastImpact = -1;
     steering = 0;
     state = chosen == Scenario::Runner ? RunState::Ready : RunState::Playing;
-    world.gravity = {0, -parameters.gravity, 0};
+    world.gravity = {0, -(runnerStyle() ? 9.81f : parameters.gravity), 0};
     if (chosen == Scenario::Runner) {
         world.gravity = {0, -9.81f, 0};
         constexpr float tileHalfWidth = .98f;
@@ -158,37 +202,30 @@ void Simulation::reset(Scenario chosen) {
         second.color = {1, .65f, .15f};
         second.friction = 0;
         box({0, -.3f, -5}, {4, .3f, 15});
-    } else if (chosen == Scenario::Bounce) {
-        box({0, -.3f, 0}, {5, .3f, 5});
-        body({0, 5, 0});
-    } else if (chosen == Scenario::MovingObstacle) {
-        world.gravity = glm::vec3(0);
-        auto &mover = box({-3, .5f, 0}, {.45f, .8f, 1}, true);
-        mover.amplitude = {3, 0, 0};
-        mover.angularSpeed = 1;
-        body({0, .5f, 0}).friction = 0;
-        box({0, -.4f, 0}, {7, .3f, 4});
     } else if (chosen == Scenario::Gap) {
-        box({0, -.3f, 2}, {2, .3f, 4});
-        box({0, -.3f, -10}, {2, .3f, 3});
-        auto &b = body({0, .4501f, 4}, {0, 0, -runnerSpeed});
-        b.friction = 0;
-        b.restitution = 0;
-    } else if (chosen == Scenario::FastCollision) {
-        world.gravity = glm::vec3(0);
-        box({0, .5f, 0}, {.05f, 2, 3}, true);
-        auto &b = body({-5, .5f, 0}, {120, 0, 0});
-        b.friction = 0;
-        box({0, -.4f, 0}, {8, .3f, 5});
-    } else if (chosen == Scenario::SphereCollision) {
-        world.gravity = glm::vec3(0);
-        auto &a = body({-3, .5f, 0}, {5, 0, 0});
-        a.friction = 0;
-        auto &b = body({0, .5f, 0});
-        b.mass *= 2;
-        b.color = {1, .65f, .15f};
-        b.friction = 0;
-        box({0, -.4f, 0}, {7, .3f, 4});
+        box({0, -.3f, 4}, {3, .3f, 10});
+        box({0, -.3f, -26}, {3, .3f, 8});
+        body({0, .4501f, 12}, {0, 0, -runnerSpeed});
+    } else if (chosen == Scenario::SpikeImpact || chosen == Scenario::MovingSpike || chosen == Scenario::TrailLab) {
+        box({0, -.3f, -13}, {3, .3f, 25});
+        if (chosen != Scenario::TrailLab) {
+            auto &spike = box({0, .735f, -6}, glm::vec3(.735f), true);
+            if (chosen == Scenario::MovingSpike) {
+                spike.amplitude.x = 2;
+                spike.angularSpeed = 1.8f;
+                spike.phase = -spike.angularSpeed * ((8.f + 6.f - .735f - .45f) / runnerSpeed);
+                spike.center.x = spike.amplitude.x * std::sin(spike.phase);
+            }
+        }
+        body({0, .4501f, 8}, {0, 0, -runnerSpeed});
+    } else if (chosen == Scenario::ShardLanding) {
+        box({0, -.3f, 0}, {2.7f, .3f, 3});
+        body({0, 1.4f, 0}).enabled = false;
+        shatter.breakSphere(world.bodies[0].position, world.bodies[0].radius, {0, 0, 1}, parameters.seed);
+    } else if (chosen == Scenario::ParticleBurst) {
+        box({0, -.3f, 0}, {3, .3f, 3});
+        body({0, 1, 0}).enabled = false;
+        triggerBurst();
     } else {
         world.gravity = glm::vec3(0);
         box({0, -.4f, 0}, {5, .3f, 5});
@@ -196,6 +233,11 @@ void Simulation::reset(Scenario chosen) {
         auto &b = body({1.6f, 1.5f, 0});
         b.enabled = false;
         b.color = {1, .45f, .7f};
+    }
+    if (runnerScene()) {
+        auto &player = world.bodies[0];
+        player.mass = 1;
+        player.restitution = player.friction = 0;
     }
 }
 
@@ -212,12 +254,13 @@ void Simulation::tick(float dt) {
         particles.update(dt);
         return;
     }
-    if (scenario == Scenario::Runner && (state == RunState::Failed || state == RunState::Complete)) {
+    if (runnerScene() && (state == RunState::Failed || state == RunState::Complete)) {
         particles.update(dt);
+        shatter.update(dt, world.boxes);
         return;
     }
     visualTime += dt;
-    if (scenario == Scenario::Runner && state == RunState::Playing) {
+    if (runnerScene() && state == RunState::Playing) {
         auto &b = world.bodies[0];
         b.force.x = steering * steeringAcceleration - b.velocity.x * steeringDamping;
         b.velocity.z = -runnerSpeed;
@@ -226,20 +269,21 @@ void Simulation::tick(float dt) {
         for (auto &b : world.bodies)
             b.force = {0, 0, -parameters.force};
     world.step(dt);
-    if (scenario == Scenario::Runner) {
+    if (runnerScene()) {
         // Enforce the runner's forward drive after small impulses at tile seams.
         world.bodies[0].velocity.z = -runnerSpeed;
     }
     particles.update(dt);
-    if (parameters.trailEnabled) {
-        static const glm::vec3 runnerTrailColor = glm::convertSRGBToLinear(glm::vec3(0x74, 0x55, 0x80) / 255.f);
+    shatter.update(dt, world.boxes);
+    if (parameters.trailEnabled && scenario != Scenario::ParticleBurst && scenario != Scenario::ShardLanding) {
         auto e = emitter();
         for (std::size_t i = 0; i < world.bodies.size(); ++i) {
             const auto &b = world.bodies[i];
-            if (scenario == Scenario::Runner && state != RunState::Playing)
+            if (runnerScene() && state != RunState::Playing)
                 continue;
-            e.color = scenario == Scenario::Runner ? runnerTrailColor : b.color;
+            if (!runnerStyle()) e.color = b.color;
             const glm::vec3 offset =
+                e.style == ParticleStyle::Spray ? glm::vec3(0, -b.radius * .3f, b.radius * .92f) :
                 scenario == Scenario::ParticleLab ? glm::vec3(0, b.radius + .08f, 0) : glm::vec3(0);
             e.velocity = scenario == Scenario::ParticleLab ? glm::vec3(0, 1.8f, 0) : glm::vec3(0);
             particles.trail(dt, b.previousPosition + offset, b.position + offset, e,
@@ -247,29 +291,31 @@ void Simulation::tick(float dt) {
         }
     }
     for (const auto &contact : world.contacts) {
-        const bool runnerHitHazard = scenario == Scenario::Runner && contact.lethal;
-        if (contact.impactSpeed > 1.2f && visualTime - m_lastImpact > .07) {
-            auto e = emitter(true);
-            if (runnerHitHazard) {
-                static const glm::vec3 crashColor = glm::convertSRGBToLinear(glm::vec3(0x5a, 0x41, 0x63) / 255.f);
-                e.color = crashColor;
-            }
-            particles.burst(contact.position, contact.normal, 90, e);
+        const bool runnerHitHazard = runnerScene() && state == RunState::Playing && contact.lethal;
+        if (runnerHitHazard || (contact.impactSpeed > 1.2f && visualTime - m_lastImpact > .07)) {
+            const auto e = runnerHitHazard ? impactEmitter() : emitter(true);
+            const glm::vec3 position = runnerHitHazard
+                ? contact.position + contact.normal * .3f + glm::vec3(0, .45f, 0) : contact.position;
+            const glm::vec3 normal = runnerHitHazard
+                ? glm::normalize(contact.normal + glm::vec3(0, .55f, 0)) : contact.normal;
+            particles.burst(position, normal, runnerHitHazard ? 48 : 90, e);
             ++impactCount;
             m_lastImpact = visualTime;
         }
         if (runnerHitHazard && state == RunState::Playing) {
+            const auto &player = world.bodies[0];
+            shatter.breakSphere(player.position, player.radius, contact.normal, parameters.seed);
             state = RunState::Failed;
             world.bodies[0].velocity.z *= .25f;
         }
     }
-    if (scenario == Scenario::Runner && state == RunState::Playing) {
+    if (runnerScene() && state == RunState::Playing) {
         if (world.bodies[0].position.y < -3)
             state = RunState::Failed;
-        else if (world.bodies[0].position.z < finishZ)
+        else if (world.bodies[0].position.z < (scenario == Scenario::Runner ? finishZ : -34.f))
             state = RunState::Complete;
     }
-    if (scenario == Scenario::Runner &&
+    if (runnerScene() &&
         (state == RunState::Failed || state == RunState::Complete)) {
         world.bodies[0].velocity.x *= std::exp(-5 * dt);
         world.bodies[0].velocity.z *= std::exp(-5 * dt);
@@ -277,10 +323,14 @@ void Simulation::tick(float dt) {
 }
 
 void Simulation::triggerBurst() {
+    if (state == RunState::Failed || state == RunState::Complete || shatter.shattered())
+        return;
     const glm::vec3 point =
         world.bodies.empty() ? glm::vec3(0, 1, 0)
                              : world.bodies[0].position + glm::vec3(0, world.bodies[0].radius, 0);
-    particles.burst(point, {0, 1, 0}, 220, emitter(true));
+    const auto before = particles.particles().size();
+    particles.burst(point, {0, 1, 0}, runnerStyle() ? 48 : 220, impactEmitter());
+    if (particles.particles().size() > before) ++manualBurstCount;
 }
 
 float Simulation::progress() const {
@@ -290,7 +340,7 @@ float Simulation::progress() const {
 }
 
 glm::vec3 Simulation::focus() const {
-    if (scenario == Scenario::Runner)
+    if (runnerScene())
         return {0, 0, world.bodies[0].position.z - 5};
     if (scenario == Scenario::ForceMass)
         return {0, .5f, std::max(-15.f, world.bodies[0].position.z)};

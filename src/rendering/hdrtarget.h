@@ -10,15 +10,21 @@ public:
     void present(GLuint destination, bool toneMapping, float exposure, int outputWidth = 0, int outputHeight = 0,
                  bool bloom = false);
     glm::vec3 readBrightestPixel() const;
+    int samples() const { return m_samples; }
     void release();
 
 private:
     bool resizeBloom();
     void drawBloom() const;
+    void resolve() const;
 
     GLuint m_framebuffer = 0;
     GLuint m_color = 0;
     GLuint m_depth = 0;
+    GLuint m_multisampleFramebuffer = 0;
+    GLuint m_multisampleColor = 0;
+    GLuint m_multisampleDepth = 0;
+    int m_samples = 1;
     GLuint m_quad = 0;
     GLuint m_shader = 0;
     GLuint m_bloomFramebuffers[2] = {};

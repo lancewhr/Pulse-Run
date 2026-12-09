@@ -2,11 +2,11 @@
 
 Ping Phong: Heran Wang (hwang349) and Qianmo Qin (qqin3).
 
-A finite floating-track runner integrating Heran's rigid-body translation and particles with Qianmo's final P6 HDR and Bezier camera paths. The level is approximately 318 m (about 24.9 s at its fixed 12.75 m/s), with a quiet opening and increasingly dense, authored hazard sequences inspired by Rolling Sky. This is an integration version for further level and art refinement.
+A finite floating-track runner integrating Heran's rigid-body translation and particles with Qianmo's final P6 HDR and Bezier camera paths. The level is approximately 318 m (about 24.9 s at its fixed 12.75 m/s), with a quiet opening and increasingly dense, authored hazard sequences inspired by Rolling Sky. The scene uses a pink-purple neon palette, collision shattering, music and outcome sounds.
 
 ## Build
 
-Requires C++20, CMake 3.16+, Qt 6 Widgets/OpenGLWidgets/OpenGL and desktop OpenGL 3.3. GLM/GLEW source is included. No external physics engine, assets, Python runtime or scene-file submodule is required.
+Requires C++20, CMake 3.16+, Qt 6 Widgets/OpenGLWidgets/OpenGL and desktop OpenGL 3.3. GLM/GLEW source is included. No external physics engine, Python runtime or scene-file submodule is required to run the game. Audio assets are embedded; Windows uses WinMM and macOS uses AudioQueue. Qt Multimedia is not required.
 
 Open `CMakeLists.txt` in Qt Creator, select your desktop Qt 6 kit, configure Release, build and run **pulse_run**. On macOS use your own Qt kit and a fresh build directory; do not reuse the Windows cache.
 
@@ -19,34 +19,45 @@ $env:PATH = 'C:/Qt/Tools/mingw1310_64/bin;C:/Qt/6.9.3/mingw_64/bin;C:/Qt/Tools/N
 & './build/pulse_run.exe'
 ```
 
-## Play
+## Play and presentation
 
-Click the viewport for keyboard focus. Space or Start plays the course preview (9 s plus 1.5 s handoff); the ball stays at spawn until it ends. Then steer with A/D or Left/Right. Space pauses/resumes preview and gameplay. R or Reset restores ball, obstacles, particles, random seed, clock and camera together. Failure and completion also accept Space to return to the start. B triggers a standalone particle burst.
+Click the viewport for keyboard focus. Space or Start runs the 3 s course preview and 1.5 s camera handoff, then starts the ball. Steer with A/D or Left/Right; there is no jump. Space pauses/resumes. R or Reset restores the simulation, particles, debris, camera and audio. F1 hides/restores the sidebar for recording.
 
-The 18 authored events mix six patterns: standalone gaps, red barriers, full-width sweepers, red plus two-lane yellow, gap plus red, and gap plus two-lane yellow. Seven encounters use combinations: three fixed/moving pairs, two gap/red pairs and two gap/moving pairs. A combined gap removes one lane for 8 m. Its yellow obstacle traverses both remaining lane centers, with a 2 m center-to-center span, while avoiding the missing lane. Red/yellow pairs similarly exclude the fixed block's lane and sweep across the other two. Eight full-width sweepers span 4 m; five paired sweepers span 2 m instead of the previous 0.8-0.9 m. Frequencies and phases are authored individually, so passage depends on the arrival timing rather than a permanently open third lane. The last section changes from left to right at row 69, back to left at row 73, then returns to the middle at row 77. Holds, smaller corrections and reversals remain elsewhere. Two moving-obstacle approaches hold the incoming lane; eleven require a response to the encounter's mover, red block or gap. Phases freeze on pause and repeat on reset. The ball retains its normal specular highlight and no extra rotating marker. Continuous emitters show the cyan trail while playing; impacts emit orange sparks. Use Burst/B for a manual burst, or choose demonstration 09 to inspect two stationary emitters.
+The presentation menu contains four choices:
 
-Avoid red/orange blocks and missing tiles. There is no jump. The final green gate marks completion. Forward speed is fixed at 12.75 m/s (1.5 times the previous 8.5); there is no speed slider. Steering response is tuned for this speed, while each sweeper has its own animation frequency. Lateral motion remains force-driven and vertical motion uses gravity/contact physics. The runner uses mass 1, gravity 9.81 and zero restitution. Demo physics controls are disabled during the playable course and remain available for the eight physics/particle demonstrations. The native Qt sidebar also includes tone mapping, exposure and preview duration. Demo physics/seed changes reset the scene.
+- **Play / Pulse Run**: the full finite course, fixed at 12.75 m/s. Cyan spikes are fixed, pink spikes move, and missing tiles cause a fall. Music starts with gameplay, failure stops it and plays a short cue, and completion plays a celebration once.
+- **Showcase / shatter and debris**: an automatic spike collision at game speed. Watch 32 solid fragments scatter, collide with the track, tumble, bounce and settle. R repeats.
+- **Showcase / cliff fall**: the ball loses platform support and falls without shattering.
+- **Showcase / particle trail**: inspect the pink-purple spray at game speed. Press B for a separate outward burst during motion; the counter confirms each burst. Change emission or disable the trail to inspect bursts alone. R repeats the short run and clears the counter.
+
+The sidebar contains HDR tone mapping, exposure (0–5), particle emission (0–3000 per second), the trail toggle, opening preview duration (2–20 seconds, default 3), and a game audio on/off switch. Use the computer volume controls to adjust loudness. Controls appear only in relevant scenes. Mass, gravity, force, particle lifetime/speed, random seed and capacity use their existing defaults and are no longer exposed in the presentation interface. B is a manual particle debug shortcut while the ball is intact; it does nothing after shattering, failure or completion. Existing collision particles finish fading after death. The Burst button was removed.
+
+Standalone showcases are silent. Reset or Replay restarts the current scene. For the timed recording plan and English narration, see [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
 
 ## Integration
 
-- One fixed 120 Hz simulation and one Qt update loop; the scripted teammate demo ball is replaced by the real physics player.
-- Connected Bezier preview and smooth handoff into a centered rear camera. Gameplay eye and target have the same X coordinate as the player; vertical framing stays stable during a fall.
-- Linear lighting with point/spot radiant intensity in W/sr, directional and ambient irradiance in W/m^2, normalized Lambert/Phong response and inverse-square distance attenuation. RGB tints/materials are linear; the numerical convention is radiometric, without spectral/photometric calibration.
-- Opaque geometry and depth-tested additive particles share an RGBA16F target. Exponential exposure tone mapping and sRGB encoding happen once before the Qt HUD. The comparison switch clamps the same HDR image. HDR does not implement bloom.
-- Gameplay omits geometry farther than 100 m ahead or 18 m behind and fades the distant scene; physics retains the entire course. The preview draws the full course. Scene rendering preserves aspect ratio and caps the internal target at 1280x720, then scales to the window; HUD remains at window resolution. No multisampling is used in this first merge.
+- One fixed 120 Hz simulation controls player physics, obstacle motion and particle updates; camera and audio follow the same lifecycle.
+- The authored course combines fixed obstacles, full-width sweepers, gaps and paired hazards. Discrete-input route tests exercise holds, small changes, large changes and timed crossings through the full course.
+- Connected cubic Bezier curves preview the track and blend into a centered rear camera. The ball remains at spawn until the handoff finishes.
+- Rigid-body translation supplies gravity, steering forces and contacts. Spikes cause one shatter event. Thirty-two convex fragment meshes use ground/obstacle contacts, friction, damping, rotation and sleep; resting debris persists until reset.
+- Continuous pink-purple particles spray behind the ball and respond to gravity and drag. Impact particles burst once. Particles shrink, change color, fade and expire, and render as depth-tested instanced billboards with additive blending.
+- Geometry and particles share an RGBA16F target. Bloom extracts and blurs bright regions; exponential exposure tone mapping and sRGB encoding happen once before the Qt HUD. Disabling tone mapping clamps the same HDR image for comparison.
+- Offscreen rendering uses up to 4x MSAA with a resolve pass, and an internal resolution cap of 1920x1080. Geometry culling accounts for box extent so the long showcase track remains visible.
+- Music and outcome clips are embedded PCM audio. Pause, resume, reset, mute and volume are supported. Failure/victory cues play once and replace the background music.
 
 ## Validation
 
 ```powershell
 & 'C:/Qt/Tools/CMake_64/bin/ctest.exe' --test-dir build --output-on-failure
+& './build/pulse_run.exe' --capture-dir build/captures
 & './build/pulse_run.exe' --verify-merge build/merge-check
 ```
 
-33 core tests cover physics/particle correctness, supported obstacle footprints, intended moving-obstacle lanes, mixed responses, fixed runner physics and complete simulated routes. Full sweeps must threaten all three lanes; paired sweeps must threaten both available lanes without entering the excluded lane. Route validation includes 18 runs using only left/right/release commands at 20/30/60 Hz, target offsets of +/-0.1 m and up to 50 ms target-update delay. Every run must include at least three actual large changes above 3.4 m, six small changes of 1.2-2.8 m, and two holds below 0.35 m. Two large changes must occur from row 69 onward. Prefix simulations verify two holds and eleven required responses, including toward/away choices relative to the mover seen 16 m ahead. Each compound encounter is also simulated independently in all three lanes to verify the separate fall/fixed-collision/moving-collision effects and the timed safe lane. Completion requires no impact or fall and checks clearance; this establishes an achievable route with a limited tested margin, not arbitrary input tolerance. Reference targets are never used by player controls. The integration check exercises actual viewport preview, pause, handoff, reset, fixed speed, camera, HDR, discrete-input completion, failure and terminal states. It writes PNGs and `merge_report.json`. The measured workload includes 120 Hz simulation, rendering, readback and GPU completion for 90 frames; it is a local measurement. See `VALIDATION.md` for results.
+45 core tests cover physics, particles, shattering/debris, complete safe routes, fixed-speed behavior and blocked manual bursts after destruction or terminal states. Audio tests cover assets, preview silence, start/pause/resume, failure/victory once, retry, looping, mute and volume. The visual capture suite also checks presentation-menu mapping and retains the ten internal validation scenes without listing them all in the UI. Existing P6 test sources and scenarios remain available for automated verification.
 
 ## Known limitations
 
-This first level uses hand-authored straight lanes, sphere-vs-axis-aligned boxes and prescribed translating obstacles. No angular physics, jump, arbitrary mesh collisions, particle collisions/shadows or bloom. The sidebar is still a development interface. Windows/Intel OpenGL is tested locally; Qianmo should verify his macOS Qt kit before further design work. Advanced decoration, music and final presentation are pending.
+The level is a finite, hand-authored course. Ball contacts use spheres versus axis-aligned boxes; fragment contacts use their convex geometry against road/obstacle boxes. Fragments do not collide with one another. Particles have no geometry collisions or shadows. There is no jump or arbitrary mesh collision solver. The ball's rolling appearance is visual; the project does not claim a general torque-driven rigid-body rotation solver. Windows/Intel OpenGL and native Windows audio are tested locally; the macOS code path still requires teammate verification.
 
 ## Sources and ownership
 
@@ -63,3 +74,13 @@ Heran: physics, particles, original P5 renderer/geometry, gameplay and integrati
 - [Rolling Sky publisher description on Nintendo](https://www.nintendo.com/us/store/products/rolling-sky-switch/)
 
 GLM/GLEW are the course-provided dependencies; retain their included license notices.
+
+## Audio sources
+
+The synth music and electronic cues are generated by `tools/generate_audio.py`. The victory cue includes an edited excerpt of [Crowd Cheering by SoundsExciting](https://freesound.org/people/SoundsExciting/sounds/365132/), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). See `resources/audio/SOURCES.txt` for provenance. NumPy is needed only to regenerate procedural audio, not to build or run the game.
+
+## Presentation footage export
+
+`pulse_run --demo-dir <fresh-output-directory> --encoder <absolute-ffmpeg-executable>` exports 1280x720, 30 FPS presentation clips with synchronized raw PCM audio and validation manifests. This separate export path uses the existing game renderer and simulation. Successful clips are cached in the chosen directory, so use a fresh directory after changing game code. The full run uses the validated discrete left/right input replay; slow shots are time-scaled and labeled by the editor.
+
+`tools/assemble_demo.py` assembles the 126-second picture lock, title cards, feature comparisons and member credits. It expects the source clips in `build/demo-footage` and the optional `imageio-ffmpeg` tool package in `build/video-tools`. Neither Python nor FFmpeg is needed for ordinary gameplay. The exported picture lock contains game audio; the final voice mix is pending the two members' recordings.

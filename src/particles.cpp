@@ -7,7 +7,9 @@ namespace pulse {
 float Particle::alpha() const { return glm::clamp(1.f - age / lifetime, 0.f, 1.f); }
 float Particle::size() const { return glm::mix(endSize, startSize, alpha()); }
 glm::vec4 Particle::color() const {
-    return glm::vec4(glm::mix(endColor, startColor, alpha()), alpha());
+    const float a = alpha();
+    const float opacity = style == ParticleStyle::Spray ? std::pow(a, 1.3f) * glm::smoothstep(0.f, .015f, age) * .9f : a;
+    return glm::vec4(glm::mix(endColor, startColor, a), opacity);
 }
 
 ParticleSystem::ParticleSystem(std::size_t capacity, std::uint32_t seed)
@@ -76,6 +78,18 @@ void ParticleSystem::trail(float dt, const glm::vec3 &from, const glm::vec3 &to,
         p.position =
             glm::mix(from, to, (i + .5f) / std::max<std::size_t>(count, 1)) + direction() * .025f;
         p.velocity = settings.velocity + direction() * (.1f + settings.speed * .25f * random());
+        p.style = settings.style;
+        if (p.style == ParticleStyle::Spray) {
+            const auto motion = to - from;
+            const auto forward = glm::dot(motion, motion) > 1e-10f ? glm::normalize(motion) : glm::vec3(0, 0, -1);
+            const auto cross = glm::cross(forward, glm::vec3(0, 1, 0));
+            const auto side = glm::dot(cross, cross) > 1e-6f ? glm::normalize(cross) : glm::vec3(1, 0, 0);
+            const float scatter = .25f + settings.speed * .16f;
+            p.position += side * ((random() - .5f) * .14f);
+            p.velocity = settings.velocity - forward * (.45f + settings.speed * .10f * random()) +
+                         side * ((random() * 2.f - 1.f) * scatter) +
+                         glm::vec3(0, .5f + scatter * .65f * random(), 0);
+        }
         p.acceleration = settings.gravity;
         p.drag = std::max(0.f, settings.drag);
         p.lifetime = std::max(.01f, settings.lifetime) * (.8f + .4f * random());
@@ -83,6 +97,10 @@ void ParticleSystem::trail(float dt, const glm::vec3 &from, const glm::vec3 &to,
         p.endSize = p.startSize * .08f;
         p.startColor = settings.color;
         p.endColor = settings.color * .25f;
+        if (p.style == ParticleStyle::Spray) {
+            p.startColor *= .8f + random() * .3f;
+            p.endColor = p.startColor * glm::vec3(.28f, .12f, .42f);
+        }
         spawn(p);
     }
 }
@@ -106,7 +124,7 @@ void ParticleSystem::burst(const glm::vec3 &position, glm::vec3 normal, std::siz
         p.startSize = std::max(.001f, settings.size) * (.6f + .8f * random());
         p.endSize = p.startSize * .1f;
         p.startColor = settings.color;
-        p.endColor = glm::vec3(.9f, .12f, .025f);
+        p.endColor = settings.burstEndColor;
         spawn(p);
     }
 }

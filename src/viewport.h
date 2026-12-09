@@ -4,6 +4,7 @@
 #include "camera/camerapath.h"
 #include "rendering/hdrtarget.h"
 #include "simulation.h"
+#include "game_audio.h"
 #include <GL/glew.h>
 #include <QElapsedTimer>
 #include <QOpenGLWidget>
@@ -16,6 +17,7 @@ class Viewport : public QOpenGLWidget {
     explicit Viewport(QWidget *parent = nullptr);
     ~Viewport() override;
     pulse::Simulation simulation;
+    GameAudio audio;
     bool paused = false;
     bool toneMapping = true;
     float exposure = 2.f, previewDuration = 3.f;
@@ -30,6 +32,7 @@ class Viewport : public QOpenGLWidget {
     bool verifyMerge(const QString &directory);
     void advanceFrame(double elapsed);
     bool initialized() const { return m_initialized; }
+    bool recordPresentationClip(const QString &directory, const QString &encoder, const QString &kind, float seconds);
   signals:
     void statsChanged();
 
@@ -54,7 +57,9 @@ class Viewport : public QOpenGLWidget {
     Camera m_camera;
     pulse::FixedClock m_clock;
     QTimer m_timer;
+    QMetaObject::Connection m_contextCleanup;
     QElapsedTimer m_elapsed, m_fpsClock;
     int m_frameCount = 0;
     bool m_initialized = false, m_left = false, m_right = false;
+    bool m_cleanCapture = false;
 };

@@ -8,10 +8,13 @@
 
 namespace pulse {
 
+enum class ParticleStyle { Glow, Spray };
+
 struct Particle {
     glm::vec3 position{0}, velocity{0}, startColor{1}, endColor{1};
     glm::vec3 acceleration{0};
     float age = 0, lifetime = 1, startSize = .1f, endSize = .01f, drag = 0;
+    ParticleStyle style = ParticleStyle::Glow;
     float alpha() const;
     float size() const;
     glm::vec4 color() const;
@@ -22,6 +25,8 @@ struct EmitterSettings {
     glm::vec3 gravity{0, -.8f, 0};
     glm::vec3 velocity{0};
     glm::vec3 color{.08f, .85f, 1};
+    glm::vec3 burstEndColor{.9f, .12f, .025f};
+    ParticleStyle style = ParticleStyle::Glow;
 };
 
 class ParticleSystem {

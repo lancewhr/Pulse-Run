@@ -43,6 +43,12 @@ void HdrTarget::initialize() {
     glGenFramebuffers(1, &m_framebuffer);
     glGenTextures(1, &m_color);
     glGenRenderbuffers(1, &m_depth);
+    GLint maxSamples = 1;
+    glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+    m_samples = std::clamp(maxSamples, 1, 4);
+    glGenFramebuffers(1, &m_multisampleFramebuffer);
+    glGenRenderbuffers(1, &m_multisampleColor);
+    glGenRenderbuffers(1, &m_multisampleDepth);
     glGenFramebuffers(2, m_bloomFramebuffers);
     glGenTextures(2, m_bloomTextures);
 }
@@ -66,13 +72,42 @@ bool HdrTarget::begin(int width, int height) {
             m_width = m_height = 0;
             return false;
         }
+        if (m_samples > 1) {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_multisampleFramebuffer);
+            glBindRenderbuffer(GL_RENDERBUFFER, m_multisampleColor);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_samples, GL_RGBA16F, width, height);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_multisampleColor);
+            glBindRenderbuffer(GL_RENDERBUFFER, m_multisampleDepth);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_samples, GL_DEPTH_COMPONENT24, width, height);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_multisampleDepth);
+            glBindRenderbuffer(GL_RENDERBUFFER, 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                m_samples = 1;
+                while (glGetError() != GL_NO_ERROR) {}
+            }
+        }
         m_width = width;
         m_height = height;
     }
 
+    glBindFramebuffer(GL_FRAMEBUFFER, m_samples > 1 ? m_multisampleFramebuffer : m_framebuffer);
+    glEnable(GL_MULTISAMPLE);
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     return true;
+}
+
+void HdrTarget::resolve() const {
+    if (m_samples <= 1) return;
+    GLint readFramebuffer = 0, drawFramebuffer = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_multisampleFramebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
+    glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, readFramebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFramebuffer);
 }
 
 bool HdrTarget::resizeBloom() {
@@ -114,6 +149,7 @@ void HdrTarget::drawBloom() const {
 
 void HdrTarget::present(GLuint destination, bool toneMapping, float exposure, int outputWidth, int outputHeight,
                         bool bloom) {
+    resolve();
     const GLboolean framebufferSrgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
     glDisable(GL_FRAMEBUFFER_SRGB); // The display shader does the encoding.
     glDisable(GL_DEPTH_TEST);
@@ -151,8 +187,13 @@ void HdrTarget::present(GLuint destination, bool toneMapping, float exposure, in
 
 // debug
 glm::vec3 HdrTarget::readBrightestPixel() const {
+    resolve();
+    GLint readFramebuffer = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer);
     std::vector<float> pixels(static_cast<size_t>(m_width) * m_height * 4);
     glReadPixels(0, 0, m_width, m_height, GL_RGBA, GL_FLOAT, pixels.data());
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, readFramebuffer);
     glm::vec3 brightest(0.f);
     float peak = 0.f;
     for (size_t i = 0; i < pixels.size(); i += 4) {
@@ -167,6 +208,9 @@ glm::vec3 HdrTarget::readBrightestPixel() const {
 
 void HdrTarget::release() {
     glDeleteRenderbuffers(1, &m_depth);
+    glDeleteRenderbuffers(1, &m_multisampleColor);
+    glDeleteRenderbuffers(1, &m_multisampleDepth);
+    glDeleteFramebuffers(1, &m_multisampleFramebuffer);
     glDeleteTextures(1, &m_color);
     glDeleteFramebuffers(1, &m_framebuffer);
     glDeleteVertexArrays(1, &m_quad);

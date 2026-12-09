@@ -292,7 +292,9 @@ int main() {
     });
     test("Every scenario resets world, events, particle count and clock", [] {
         Simulation s;
-        for (int n = 0; n < 9; ++n) {
+        for (int n = 0; n < static_cast<int>(Scenario::Count); ++n) {
+            Simulation fresh;
+            fresh.reset(static_cast<Scenario>(n));
             s.reset(static_cast<Scenario>(n));
             s.start();
             s.triggerBurst();
@@ -300,7 +302,9 @@ int main() {
                 s.tick(1.f / 120);
             s.reset(static_cast<Scenario>(n));
             require(s.world.time == 0 && s.visualTime == 0 && s.impactCount == 0 &&
-                        s.particles.particles().empty(),
+                        s.particles.particles().size() == fresh.particles.particles().size() &&
+                        s.shatter.shards().size() == fresh.shatter.shards().size() &&
+                        s.shatter.shattered() == fresh.shatter.shattered(),
                     "incomplete scenario reset");
         }
     });
@@ -316,18 +320,308 @@ int main() {
         near(s.world.bodies[0].position.z, 2, 0, "spawn position");
         require(s.state == RunState::Ready, "reset state");
     });
+    test("Sphere shards reconstruct a closed sphere and animate reproducibly", [] {
+        ShatterSystem system;
+        const glm::vec3 center(2, .45f, -4);
+        constexpr float radius = .45f;
+        system.breakSphere(center, radius, {0, 0, 1}, 7);
+        require(system.shattered() && !system.shards().empty(), "sphere did not break");
+        float volume = 0;
+        for (const auto &shard : system.shards()) {
+            require(!shard.shell.empty() && !shard.interior.empty(), "shard has no solid geometry");
+            for (const auto &vertex : shard.shell) {
+                const auto radial = shard.position + vertex.position - center;
+                near(glm::length(radial), radius, 1e-5f, "shell no longer matches the original sphere");
+                near(glm::dot(glm::normalize(radial), vertex.normal), 1.f, 1e-5f,
+                     "outer sphere normal is incorrect");
+            }
+            for (const auto *surface : {&shard.shell, &shard.interior}) {
+                require(surface->size() % 3 == 0, "incomplete shard triangle");
+                for (std::size_t i = 0; i < surface->size(); i += 3) {
+                    const auto a = (*surface)[i].position;
+                    const auto b = (*surface)[i + 1].position;
+                    const auto c = (*surface)[i + 2].position;
+                    require(glm::dot(glm::cross(b - a, c - a), (*surface)[i].normal) > 0,
+                            "shard triangle faces inward");
+                    volume += glm::dot(a, glm::cross(b, c)) / 6.f;
+                }
+            }
+        }
+        const float sphereVolume = 4.f / 3 * 3.14159265359f * radius * radius * radius;
+        near(volume, sphereVolume, sphereVolume * .05f, "shards do not fill the original ball");
+        const auto first = system.shards().front();
+        const auto count = system.shards().size();
+        system.breakSphere(center, radius, {0, 0, 1}, 7);
+        require(system.shards().size() == count, "repeated contact duplicated shards");
+        system.update(.2f);
+        require(system.shards().front().position != first.position && system.shards().front().orientation != first.orientation,
+                "shards neither move nor spin");
+        near(system.shards().front().velocity.y, first.velocity.y - 9.81f * .2f, 1e-5f,
+             "debris does not respond to gravity");
+        system.update(3.f);
+        require(system.shards().empty() && system.shattered(), "debris survived or intact ball reappeared");
+        system.reset();
+        require(!system.shattered(), "restart did not restore the ball");
+        system.breakSphere(center, radius, {0, 0, 1}, 7);
+        require(system.shards().front().position == first.position && system.shards().front().velocity == first.velocity,
+                "same seed did not reproduce the break");
+    });
     test("Runner collision emits sparks and enters failure once", [] {
         Simulation s;
+        s.parameters.trailEnabled = false;
         s.reset(Scenario::Runner);
         s.start();
         auto &b = s.world.bodies[0];
-        b.position = {-2, .7f, rowZ(18) + 1.2f};
+        b.position = {-2, .4501f, rowZ(18) + 1.2f};
         b.velocity = {0, 0, -runnerSpeed};
         for (int i = 0; i < 60 && s.state == RunState::Playing; ++i)
             s.tick(1.f / 120);
         require(s.state == RunState::Failed, "lethal collision did not fail");
+        require(s.shatter.shattered() && !s.shatter.shards().empty(), "lethal contact did not shatter the ball");
+        const auto firstShardPosition = s.shatter.shards().front().position;
         require(s.impactCount == 1 && !s.particles.particles().empty(),
                 "collision burst missing or duplicated");
+        for (const auto &p : s.particles.particles())
+            require(p.startColor.r > 1 && p.startColor.b > 1 &&
+                    p.startColor.r > p.startColor.g * 2 && p.startColor.b > p.startColor.g * 2 &&
+                    p.endColor.r > p.endColor.g * 2 && p.endColor.b > p.endColor.g * 2 && p.position.y > .7f,
+                    "impact particles lack visible emission height or lose their pink-purple hue");
+        for (int i = 0; i < 30; ++i) s.tick(1.f / 120);
+        require(!s.particles.particles().empty() && s.impactCount == 1,
+                "impact particles vanished too early or the collision repeated");
+        require(!s.shatter.shards().empty() && s.shatter.shards().front().position != firstShardPosition,
+                "debris stopped animating on the failure screen");
+        for (int i = 0; i < 1200; ++i) s.tick(1.f / 120);
+        require(s.particles.particles().empty(), "impact particles did not expire after failure");
+        require(s.shatter.shattered(), "broken ball reappeared after debris landed");
+        require(!s.shatter.shards().empty(), "no fragments remained on the actual course");
+        s.reset(Scenario::Runner);
+        require(!s.shatter.shattered() && s.shatter.shards().empty(), "restart left stale shatter state");
+        s.start();
+        for (const auto &obstacle : s.world.boxes) {
+            if (!obstacle.lethal || std::abs(obstacle.baseCenter.z - rowZ(18)) > .01f) continue;
+            auto &player = s.world.bodies[0];
+            player.position = obstacle.center + glm::vec3(obstacle.halfSize.x + player.radius - .001f,
+                                                         .4501f - obstacle.center.y, 0);
+            player.velocity.x = -.05f;
+            break;
+        }
+        s.tick(1.f / 120);
+        require(s.state == RunState::Failed && s.impactCount == 1 && !s.particles.particles().empty(),
+                "a gentle lethal contact failed without a visible particle burst");
+        require(s.shatter.shattered(), "a gentle lethal contact did not break the ball");
+    });
+    test("Shards bounce, respect their rotated mesh and settle on a solid platform", [] {
+        const std::vector<Box> ground = {makeBox({0, -.3f, 0}, {20, .3f, 20})};
+        ShatterSystem system;
+        system.breakSphere({0, 1.1f, 0}, .45f, {0, 0, 1}, 7);
+        bool bounced = false;
+        for (int step = 0; step < 720; ++step) {
+            std::vector<float> previousVelocity;
+            for (const auto &shard : system.shards()) previousVelocity.push_back(shard.velocity.y);
+            system.update(1.f / 120, ground);
+            require(system.shards().size() == previousVelocity.size(), "supported fragment disappeared");
+            for (std::size_t i = 0; i < system.shards().size(); ++i) {
+                const auto &shard = system.shards()[i];
+                bounced = bounced || (previousVelocity[i] < -.4f && shard.velocity.y > .1f);
+                for (const auto &vertex : shard.collisionVertices)
+                    require((shard.position + shard.orientation * vertex).y >= -.002f,
+                            "rotating fragment penetrated the road");
+            }
+        }
+        require(bounced, "debris never bounced on impact");
+        int sleeping = 0;
+        for (const auto &shard : system.shards()) if (shard.sleeping) ++sleeping;
+        std::cout << "      " << sleeping << "/" << system.shards().size() << " debris pieces sleeping\n";
+        require(sleeping == static_cast<int>(system.shards().size()), "debris did not settle after six seconds");
+        const auto position = system.shards().front().position;
+        const auto orientation = system.shards().front().orientation;
+        system.update(5.f, ground);
+        require(system.shards().front().position == position && system.shards().front().orientation == orientation,
+                "settled pieces moved or vanished on the failure screen");
+    });
+    test("Debris falls through gaps and beyond platform edges", [] {
+        const std::vector<Box> ground = {makeBox({-2, -.3f, 0}, {.8f, .3f, 20}),
+                                         makeBox({2, -.3f, 0}, {.8f, .3f, 20})};
+        for (const glm::vec3 origin : {glm::vec3(0, 1, 0), glm::vec3(6, 1, 0)}) {
+            ShatterSystem system;
+            system.breakSphere(origin, .45f, {0, 0, 1}, 7);
+            for (int i = 0; i < 90; ++i) system.update(1.f / 120, ground);
+            bool fell = false;
+            for (const auto &shard : system.shards()) fell = fell || shard.position.y < -.6f;
+            require(fell, "an invisible floor caught debris over empty space");
+        }
+    });
+    test("Updated game demonstrations use fixed speed and ignore demo physics settings", [] {
+        for (const auto scenario : {Scenario::Gap, Scenario::SpikeImpact, Scenario::MovingSpike, Scenario::TrailLab}) {
+            Simulation s;
+            s.parameters.mass = 10;
+            s.parameters.gravity = 0;
+            s.parameters.restitution = 1;
+            s.reset(scenario);
+            const float startZ = s.world.bodies[0].position.z;
+            for (int i = 0; i < 30; ++i) s.tick(1.f / 120);
+            near(s.world.bodies[0].mass, 1, 0, "game demo mass changed");
+            near(s.world.gravity.y, -9.81f, 1e-5f, "game demo gravity changed");
+            near(s.world.bodies[0].restitution, 0, 0, "game ball started bouncing");
+            near(s.world.bodies[0].velocity.z, -runnerSpeed, 1e-5f, "game demo speed differs from actual game");
+            near(s.world.bodies[0].position.z, startZ - runnerSpeed * .25f, .001f, "demo timing is incorrect");
+        }
+    });
+    test("Fixed-speed cliff demo loses support and fails without shattering", [] {
+        Simulation s;
+        s.reset(Scenario::Gap);
+        bool supported = false, fell = false;
+        for (int i = 0; i < 400 && s.state == RunState::Playing; ++i) {
+            s.tick(1.f / 120);
+            const auto &b = s.world.bodies[0];
+            supported = supported || (s.visualTime > .5 && std::abs(b.position.y - .4501f) < .01f);
+            fell = fell || b.position.y < -.5f;
+        }
+        require(supported && fell && s.state == RunState::Failed && !s.shatter.shattered() && s.impactCount == 0,
+                "cliff demo no longer demonstrates a supported approach followed by a real fall");
+    });
+    test("Fixed and moving spiked-obstacle demos break once and leave resting debris", [] {
+        for (const auto scenario : {Scenario::SpikeImpact, Scenario::MovingSpike}) {
+            Simulation s;
+            s.reset(scenario);
+            const auto originalBox = s.world.boxes.back().center;
+            for (int i = 0; i < 400 && s.state == RunState::Playing; ++i) s.tick(1.f / 120);
+            require(s.state == RunState::Failed && s.shatter.shattered() && s.impactCount == 1,
+                    "spike demonstration did not produce one lethal collision");
+            if (scenario == Scenario::MovingSpike)
+                require(s.world.boxes.back().center != originalBox, "moving spike stayed still");
+            for (int i = 0; i < 840; ++i) s.tick(1.f / 120);
+            bool resting = false;
+            for (const auto &shard : s.shatter.shards()) resting = resting || shard.sleeping;
+            require(resting && s.impactCount == 1 && s.particles.particles().empty(),
+                    "spike demo did not settle or kept emitting collision sparks");
+        }
+    });
+    test("Manual bursts cannot emit after shattering, falling or completion; reset restores them", [] {
+        Simulation s;
+        s.reset(Scenario::SpikeImpact);
+        for (int i = 0; i < 400 && s.state == RunState::Playing; ++i) s.tick(1.f / 120);
+        require(s.state == RunState::Failed && s.shatter.shattered(), "missing lethal spike collision");
+        const auto count = s.particles.particles().size();
+        const auto dropped = s.particles.dropped();
+        for (int i = 0; i < 8; ++i) s.triggerBurst();
+        require(s.particles.particles().size() == count && s.particles.dropped() == dropped,
+                "burst added particles immediately after collision");
+        for (int i = 0; i < 360; ++i) s.tick(1.f / 120);
+        s.triggerBurst();
+        require(s.particles.particles().empty(), "burst restarted emission after collision particles expired");
+        s.reset(Scenario::ShardLanding);
+        s.triggerBurst();
+        require(s.particles.particles().empty(), "already shattered ball emitted a burst");
+        s.reset(Scenario::Gap);
+        for (int i = 0; i < 600 && s.state == RunState::Playing; ++i) s.tick(1.f / 120);
+        for (int i = 0; i < 180; ++i) s.tick(1.f / 120);
+        s.triggerBurst();
+        require(s.state == RunState::Failed && s.particles.particles().empty(), "fallen ball emitted a burst");
+        s.reset(Scenario::TrailLab);
+        for (int i = 0; i < 800; ++i) s.tick(1.f / 120);
+        s.triggerBurst();
+        require(s.state == RunState::Complete && s.particles.particles().empty(), "completed run emitted a burst");
+        s.reset(Scenario::ParticleBurst);
+        for (int i = 0; i < 240; ++i) s.tick(1.f / 120);
+        s.triggerBurst();
+        require(!s.particles.particles().empty(), "reset did not restore live demonstration bursts");
+    });
+    test("Isolated burst matches game collision particles and expires without re-emission", [] {
+        Simulation impact, isolated;
+        impact.parameters.trailEnabled = false;
+        impact.reset(Scenario::SpikeImpact);
+        for (int i = 0; i < 400 && impact.state == RunState::Playing; ++i) impact.tick(1.f / 120);
+        isolated.reset(Scenario::ParticleBurst);
+        const auto &actual = impact.particles.particles();
+        const auto &sample = isolated.particles.particles();
+        require(!actual.empty() && actual.size() == sample.size(), "particle demo does not match collision population");
+        for (std::size_t i = 0; i < sample.size(); ++i)
+            require(actual[i].startColor == sample[i].startColor && actual[i].endColor == sample[i].endColor &&
+                    actual[i].startSize == sample[i].startSize && actual[i].lifetime == sample[i].lifetime,
+                    "particle demo settings differ from the real collision");
+        const auto initial = sample.front();
+        isolated.tick(.1f);
+        const auto &faded = isolated.particles.particles().front();
+        require(faded.alpha() < initial.alpha() && faded.size() < initial.size() &&
+                faded.color().r > faded.color().g * 2 && faded.color().b > faded.color().g * 2,
+                "impact particles do not shrink/fade in pink-purple");
+        for (int i = 0; i < 240; ++i) isolated.tick(1.f / 120);
+        require(isolated.particles.particles().empty() && !isolated.shatter.shattered(),
+                "isolated burst kept emitting or unexpectedly shattered the emitter");
+        isolated.triggerBurst();
+        require(!isolated.particles.particles().empty(), "manual burst did not repeat the test");
+    });
+    test("Moving particle showcase can burst without interrupting the ball or trail", [] {
+        Simulation s;
+        s.reset(Scenario::TrailLab);
+        for (int i = 0; i < 60; ++i) s.tick(1.f / 120);
+        const auto position = s.world.bodies[0].position;
+        const auto velocity = s.world.bodies[0].velocity;
+        const auto count = s.particles.particles().size();
+        s.triggerBurst();
+        require(s.particles.particles().size() == count + 48 && s.manualBurstCount == 1,
+                "moving showcase did not emit a manual burst");
+        require(s.world.bodies[0].position == position && s.world.bodies[0].velocity == velocity &&
+                s.state == RunState::Playing && !s.shatter.shattered(), "burst interrupted or shattered the ball");
+        s.parameters.trailEnabled = false;
+        for (int i = 0; i < 180; ++i) s.tick(1.f / 120);
+        require(s.particles.particles().empty(), "moving burst did not expire");
+        s.triggerBurst();
+        require(s.particles.particles().size() == 48 && s.manualBurstCount == 2,
+                "trail toggle prevented independent bursts");
+        s.reset(Scenario::TrailLab);
+        require(s.manualBurstCount == 0 && s.particles.particles().empty(), "burst display did not reset");
+    });
+    test("Trail demo keeps game palette and disabling it expires existing particles", [] {
+        Simulation s;
+        s.reset(Scenario::TrailLab);
+        for (int i = 0; i < 90; ++i) s.tick(1.f / 120);
+        require(!s.particles.particles().empty(), "trail demonstration produced no particles");
+        bool left = false, right = false, upward = false;
+        for (const auto &p : s.particles.particles()) {
+            require(p.startColor.r > p.startColor.g * 2 && p.startColor.b > p.startColor.g * 2 &&
+                    p.style == ParticleStyle::Spray && p.velocity.z > 0 && p.acceleration.y < 0,
+                    "trail lost its palette, rearward spray or gravity");
+            left |= p.velocity.x < -.6f;
+            right |= p.velocity.x > .6f;
+            upward |= p.velocity.y > .8f;
+        }
+        require(left && right && upward, "trail did not scatter upward and toward both sides");
+        s.parameters.trailEnabled = false;
+        for (int i = 0; i < 180; ++i) s.tick(1.f / 120);
+        require(s.particles.particles().empty() && s.state == RunState::Playing,
+                "trail could not be inspected and disabled at the current game speed");
+    });
+    test("Particle laboratory respects capacity and reproduces/reset seeds", [] {
+        Simulation s;
+        s.parameters.emissionRate = 3000;
+        s.parameters.particleLimit = 32;
+        s.reset(Scenario::ParticleLab);
+        s.tick(.1f);
+        require(s.particles.particles().size() == 32 && s.particles.dropped() > 0,
+                "capacity stress test did not bound the population and count dropped particles");
+        const auto first = s.particles.particles().front();
+        s.reset(Scenario::ParticleLab);
+        require(s.particles.dropped() == 0 && s.particles.particles().empty(), "reset retained particle statistics");
+        s.tick(.1f);
+        require(s.particles.particles().front().position == first.position &&
+                s.particles.particles().front().velocity == first.velocity, "same particle seed did not repeat");
+        ++s.parameters.seed;
+        s.reset(Scenario::ParticleLab);
+        s.tick(.1f);
+        require(s.particles.particles().front().velocity != first.velocity, "new particle seed produced the same spray");
+    });
+    test("Disabled or full particle emitters cannot prevent ball shattering", [] {
+        Simulation s;
+        s.parameters.particleLimit = 0;
+        s.parameters.trailEnabled = false;
+        s.parameters.emissionRate = 0;
+        s.reset(Scenario::SpikeImpact);
+        for (int i = 0; i < 400 && s.state == RunState::Playing; ++i) s.tick(1.f / 120);
+        require(s.state == RunState::Failed && s.shatter.shattered() && !s.shatter.shards().empty() &&
+                s.particles.particles().empty(), "particle settings altered lethal collision or solid debris");
     });
     test("Playable course has a complete physically simulated route", [] {
         Simulation s;
