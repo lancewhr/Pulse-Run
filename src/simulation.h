@@ -48,7 +48,6 @@ class Simulation {
     Scenario scenario = Scenario::Runner;
     RunState state = RunState::Ready;
     float steering = 0;
-    std::size_t impactCount = 0;
     std::size_t manualBurstCount = 0;
     double visualTime = 0;
     void reset(Scenario chosen);

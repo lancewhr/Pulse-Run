@@ -22,7 +22,7 @@ struct Light {
 uniform Light lights[maxLights];
 uniform int lightCount;
 uniform float lightScale;
-uniform bool distanceFade;
+uniform float distanceFade;
 uniform vec3 cameraPosition;
 uniform vec3 globalCoefficients;
 uniform vec3 ambientColor;
@@ -96,7 +96,7 @@ void main() {
         color += (light.color * (diffuse + specular * highlight)) * (falloff * facing) * light.intensity;
     }
 
-    float haze = distanceFade ? smoothstep(65.0, 100.0, length(worldPosition - cameraPosition)) : 0.0;
+    float haze = distanceFade * smoothstep(65.0, 100.0, length(worldPosition - cameraPosition));
     const vec3 fogColor = vec3(0.15995383, 0.07936339, 0.20264028);
     fragColor = vec4(mix(lightScale * color + emissiveColor, fogColor, haze), 1.0);
 }

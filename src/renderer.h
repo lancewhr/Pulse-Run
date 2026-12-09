@@ -9,7 +9,7 @@ namespace pulse { class ShatterSystem; }
 
 class Renderer {
 public:
-    bool distanceFade = true;
+    float distanceFade = 1.f;
     void initialize();
     void finish();
     void setScene(const RenderData &scene);

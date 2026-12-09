@@ -56,9 +56,8 @@ struct GameAudio::Impl {
     std::vector<qint16> victory = loadWave(":/resources/audio/victory.wav");
     Mode mode = Mode::Silent;
     pulse::RunState previous = pulse::RunState::Ready;
-    bool paused = false, muted = false, enabled = true, ready = false;
-    float volume = .65f;
-    std::size_t cursor = 0, starts = 0, failures = 0, victories = 0;
+    bool paused = false, muted = false, ready = false;
+    std::size_t cursor = 0;
     QString error;
 #ifdef _WIN32
     HWAVEOUT device = nullptr;
@@ -77,7 +76,7 @@ struct GameAudio::Impl {
     }
 #endif
 
-    explicit Impl(GameAudio *audio, bool output) : owner(audio), enabled(output) {
+    explicit Impl(GameAudio *audio) : owner(audio) {
         if (music.empty() || failure.empty() || victory.empty()) error = "Game audio resources could not be loaded.";
 #ifdef _WIN32
         timer.setInterval(5);
@@ -93,7 +92,7 @@ struct GameAudio::Impl {
 
     bool open() {
         if (ready) return true;
-        if (!enabled || music.empty() || failure.empty() || victory.empty() || !error.isEmpty()) return false;
+        if (music.empty() || failure.empty() || victory.empty() || !error.isEmpty()) return false;
 #ifdef _WIN32
         WAVEFORMATEX format{};
         format.wFormatTag = WAVE_FORMAT_PCM;
@@ -204,18 +203,15 @@ struct GameAudio::Impl {
             mode = next;
             cursor = 0;
             paused = false;
-            if (next == Mode::Music) ++starts;
-            if (next == Mode::Failure) ++failures;
-            if (next == Mode::Victory) ++victories;
         }
         if (next != Mode::Silent) restart();
     }
 };
 
-GameAudio::GameAudio(bool outputEnabled) {
+GameAudio::GameAudio() {
     static const bool resourcesReady = [] { Q_INIT_RESOURCE(Audio); return true; }();
     Q_UNUSED(resourcesReady);
-    m = std::make_unique<Impl>(this, outputEnabled);
+    m = std::make_unique<Impl>(this);
 }
 GameAudio::~GameAudio() { m->close(); }
 
@@ -241,11 +237,6 @@ void GameAudio::sync(bool game, pulse::RunState state, bool preview, bool pause)
 
 void GameAudio::reset() { m->play(Mode::Silent); m->previous = pulse::RunState::Ready; }
 void GameAudio::setMuted(bool value) { std::lock_guard lock(m->mutex); m->muted = value; }
-void GameAudio::setVolume(float value) { std::lock_guard lock(m->mutex); m->volume = std::clamp(value, 0.f, 1.f); }
-void GameAudio::setOutputEnabled(bool value) {
-    if (!value) m->close();
-    m->enabled = value;
-}
 
 void GameAudio::render(qint16 *samples, std::size_t frames) {
     std::lock_guard lock(m->mutex);
@@ -253,7 +244,7 @@ void GameAudio::render(qint16 *samples, std::size_t frames) {
     if (m->paused || m->mode == Mode::Silent) return;
     const auto &source = m->mode == Mode::Music ? m->music : m->mode == Mode::Failure ? m->failure : m->victory;
     if (source.empty()) return;
-    const float gain = m->muted ? 0.f : m->volume * (m->mode == Mode::Music ? .55f : .85f);
+    const float gain = m->muted ? 0.f : .65f * (m->mode == Mode::Music ? .55f : .85f);
     for (std::size_t frame = 0; frame < frames; ++frame) {
         if (m->cursor >= source.size() / channels) {
             if (m->mode == Mode::Music) m->cursor = 0;
@@ -267,10 +258,4 @@ void GameAudio::render(qint16 *samples, std::size_t frames) {
 
 GameAudio::Mode GameAudio::mode() const { std::lock_guard lock(m->mutex); return m->mode; }
 bool GameAudio::paused() const { std::lock_guard lock(m->mutex); return m->paused; }
-bool GameAudio::assetsReady() const { return !m->music.empty() && !m->failure.empty() && !m->victory.empty(); }
-bool GameAudio::outputReady() const { return m->ready; }
 QString GameAudio::error() const { return m->error; }
-std::size_t GameAudio::musicStarts() const { return m->starts; }
-std::size_t GameAudio::failurePlays() const { return m->failures; }
-std::size_t GameAudio::victoryPlays() const { return m->victories; }
-std::size_t GameAudio::musicFrames() const { return m->music.size() / channels; }

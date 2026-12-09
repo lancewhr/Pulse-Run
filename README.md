@@ -48,7 +48,7 @@ Enable **5 rows per 4 beats** to set forward speed from the course BPM. Select a
 
 For a moving block, drag **A** and **B** across the grid or enter positions from `-1` (left) to `1` (right). Set **Beat at A** and the **Round trip** duration. A block with a 4-beat round trip reaches B 2 beats after A, then returns to A. Scrub the beat slider to preview the sweep. Set **BPM** and **First beat offset** to match the WAV and the time of its first beat.
 
-Use **Save** to update the open JSON or **Save As…** to make a copy. **Playtest** starts from the beginning with the current draft, including unsaved edits. When the source checkout is present, the app reads `levels/course.json` again the next time it starts. The build embeds a copy for standalone use. `levels/main.json` is the reference course for scripted validation and captures.
+Use **Save** to update the open JSON or **Save As…** to make a copy. **Playtest** starts from the beginning with the current draft, including unsaved edits. When the source checkout is present, the app reads `levels/course.json` again the next time it starts. The build embeds a copy for standalone use.
 
 ## Integration
 
@@ -60,13 +60,6 @@ Use **Save** to update the open JSON or **Save As…** to make a copy. **Playtes
 - Geometry and particles share an RGBA16F target. Bloom extracts and blurs bright regions; exponential exposure tone mapping and sRGB encoding happen once before the Qt HUD. Disabling tone mapping clamps the same HDR image for comparison.
 - Offscreen rendering uses up to 4x MSAA with a resolve pass, and an internal resolution cap of 1920x1080. Geometry culling accounts for box extent so the long showcase track remains visible.
 - Music and outcome clips are embedded PCM audio. Pause, resume, reset, mute and volume are supported. Failure/victory cues play once and replace the background music.
-
-## Validation
-
-```powershell
-& './build/pulse_run.exe' --capture-dir build/captures
-& './build/pulse_run.exe' --verify-merge build/merge-check
-```
 
 ## Known limitations
 

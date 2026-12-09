@@ -23,7 +23,7 @@ add_library(pulse_core src/physics.cpp src/particles.cpp src/shatter.cpp src/sim
 set_target_properties(pulse_core PROPERTIES AUTOMOC OFF)
 target_include_directories(pulse_core PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pulse_core PRIVATE Qt6::Core)
-qt6_add_resources(pulse_core CourseData PREFIX "/" FILES levels/course.json levels/main.json)
+qt6_add_resources(pulse_core CourseData PREFIX "/" FILES levels/course.json)
 target_compile_definitions(pulse_core PRIVATE PULSE_SOURCE_COURSE="${CMAKE_CURRENT_SOURCE_DIR}/levels/course.json")
 if(MSVC)
     target_compile_options(pulse_core PRIVATE /W4)

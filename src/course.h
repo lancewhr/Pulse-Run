@@ -35,12 +35,6 @@ struct CourseCell {
 
 using CourseRow = std::array<CourseCell, 3>;
 
-struct RoutePoint {
-    int row;
-    int lane;
-    int throughRow;
-};
-
 struct SweepMotion {
     float center;
     float amplitude;
@@ -53,7 +47,6 @@ struct Course {
     double bpm = 132;
     double firstBeatOffsetSeconds = 0;
     std::vector<CourseRow> rows = std::vector<CourseRow>(defaultFinishRow);
-    std::vector<RoutePoint> referenceRoute;
     bool beatSyncedRunner = false;
 
     int finishRow() const { return static_cast<int>(rows.size()); }
@@ -67,12 +60,10 @@ struct Course {
     float forwardSpeed() const { return beatSyncedRunner ? static_cast<float>(5 * bpm / 60) : runnerSpeed; }
     double arrivalBeat(int row) const { return beatAt((2.0 - rowZ(row)) / forwardSpeed()); }
     SweepMotion sweepMotion(const Sweep &move) const;
-    float routeTarget(float z) const;
 };
 
 const Course &defaultCourse();
 QString defaultCourseFile();
-const Course &referenceCourse();
 QString validateCourse(const Course &course);
 bool loadCourse(const QString &path, Course &course, QString &error);
 bool saveCourse(const QString &path, const Course &course, QString &error);

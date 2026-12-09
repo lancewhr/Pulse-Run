@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <iostream>
-#include <vector>
 
 namespace {
 
@@ -183,27 +182,6 @@ void HdrTarget::present(GLuint destination, bool toneMapping, float exposure, in
     if (framebufferSrgb) {
         glEnable(GL_FRAMEBUFFER_SRGB);
     }
-}
-
-// debug
-glm::vec3 HdrTarget::readBrightestPixel() const {
-    resolve();
-    GLint readFramebuffer = 0;
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer);
-    std::vector<float> pixels(static_cast<size_t>(m_width) * m_height * 4);
-    glReadPixels(0, 0, m_width, m_height, GL_RGBA, GL_FLOAT, pixels.data());
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, readFramebuffer);
-    glm::vec3 brightest(0.f);
-    float peak = 0.f;
-    for (size_t i = 0; i < pixels.size(); i += 4) {
-        const float channel = std::max({pixels[i], pixels[i + 1], pixels[i + 2]});
-        if (channel > peak) {
-            brightest = {pixels[i], pixels[i + 1], pixels[i + 2]};
-            peak = channel;
-        }
-    }
-    return brightest;
 }
 
 void HdrTarget::release() {

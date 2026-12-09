@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "utils/graphicsmath.h"
 #include "utils/shaderloader.h"
 #include "shapes/Cube.h"
 #include "shapes/Cone.h"
@@ -6,7 +7,6 @@
 #include "shapes/Sphere.h"
 #include "shatter.h"
 #include <algorithm>
-#include <glm/gtc/matrix_transform.hpp>
 
 void Renderer::initialize() {
     m_shader = ShaderLoader::createShaderProgram(":/resources/shaders/default.vert", ":/resources/shaders/default.frag");
@@ -110,7 +110,7 @@ void Renderer::draw(const Camera &camera, int param1, int param2) {
     if (!m_shader) return;
     updateMeshes(param1, param2);
     glUseProgram(m_shader);
-    glUniform1i(glGetUniformLocation(m_shader, "distanceFade"), distanceFade);
+    glUniform1f(glGetUniformLocation(m_shader, "distanceFade"), distanceFade);
     if (m_sceneDirty) uploadScene();
     glUniform3f(glGetUniformLocation(m_shader, "globalCoefficients"), 1, 1, 1);
     glUniform1f(glGetUniformLocation(m_shader, "lightScale"), 1);
@@ -181,7 +181,7 @@ void Renderer::drawShatter(const Camera &camera, const pulse::ShatterSystem &sys
     const glm::vec3 specular(.15f);
     glUniform3fv(m_specular, 1, &specular[0]);
     for (bool interior : {false, true}) {
-        const glm::vec3 color = interior ? glm::mix(shellColor, glm::vec3(.7f, .1f, .8f), .65f) : shellColor;
+        const glm::vec3 color = interior ? GraphicsMath::mix(shellColor, glm::vec3(.7f, .1f, .8f), .65f) : shellColor;
         const glm::vec3 ambient = color * .28f;
         const glm::vec3 diffuse = color * .8f;
         const glm::vec3 emissive = color * (interior ? .16f : .035f);

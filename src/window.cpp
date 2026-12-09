@@ -4,22 +4,15 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
-#include <QDir>
 #include <QDoubleSpinBox>
-#include <QFile>
 #include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSlider>
 #include <QVBoxLayout>
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <functional>
 
 Window::Window() {
@@ -209,156 +202,4 @@ void Window::updateStats() {
     if (!m_view->error.isEmpty()) text += "\n" + m_view->error;
     if (!m_view->audio.error().isEmpty()) text += "\n" + m_view->audio.error();
     m_stats->setText(text);
-}
-
-bool Window::captureSuite(const QString &directory) {
-    QDir dir(directory);
-    if (!dir.mkpath("."))
-        return false;
-    m_view->paused = true;
-    if (!m_view->initialized() || !m_view->error.isEmpty())
-        return false;
-    QJsonArray captures;
-    QJsonObject checks;
-    bool ok = true;
-    auto check = [&](const QString &name, bool passed) { checks[name] = passed; ok = passed && ok; };
-    check("four_presentation_scenes", m_scenario->count() == 4);
-    for (int i = 0; i < m_scenario->count(); ++i) {
-        m_scenario->setCurrentIndex(i);
-        check(QString("showcase_selection_%1").arg(i),
-              static_cast<int>(m_view->simulation.scenario) == m_scenario->itemData(i).toInt());
-    }
-    m_scenario->setCurrentIndex(0);
-    auto capture = [&](const QString &name, pulse::Scenario scenario, float seconds) {
-        m_scenario->setCurrentIndex(m_scenario->findData(static_cast<int>(scenario)));
-        m_view->prepareCapture(scenario, seconds);
-        updateStats();
-        const auto &s = m_view->simulation;
-        const auto time = s.visualTime;
-        const auto population = s.particles.particles().size();
-        const auto shardCount = s.shatter.shards().size();
-        const float particleAge = population ? s.particles.particles().front().age : 0;
-        const glm::vec3 shardPosition = shardCount ? s.shatter.shards().front().position : glm::vec3(0);
-        m_view->advanceFrame(.2);
-        check(name + "_paused", s.visualTime == time && s.particles.particles().size() == population &&
-              s.shatter.shards().size() == shardCount &&
-              (!population || s.particles.particles().front().age == particleAge) &&
-              (!shardCount || s.shatter.shards().front().position == shardPosition));
-        using S = pulse::Scenario;
-        if (scenario == S::SpikeImpact || scenario == S::MovingSpike)
-            check(name + "_shatters_once", s.state == pulse::RunState::Failed && s.shatter.shattered() && s.impactCount == 1);
-        if (scenario == S::Gap && seconds > 2)
-            check(name + "_falls_without_shattering", s.state == pulse::RunState::Failed && !s.shatter.shattered());
-        if (scenario == S::ShardLanding && seconds > 5)
-            check(name + "_resting_debris", std::any_of(s.shatter.shards().begin(), s.shatter.shards().end(),
-                                                        [](const auto &shard) { return shard.sleeping; }));
-        if (scenario == S::ParticleBurst)
-            check(name + "_population", seconds > 1 ? population == 0 : population > 0);
-        if (scenario == S::TrailLab && s.state == pulse::RunState::Playing)
-            check(name + "_fixed_speed_and_trail", std::abs(s.world.bodies[0].velocity.z + pulse::runnerSpeed) < .001f && population > 0);
-        if (scenario == S::ParticleLab && s.parameters.emissionRate == 0)
-            check(name + "_zero_emission", population == 0);
-        if (scenario == S::ParticleLab && s.parameters.particleLimit == 128)
-            check(name + "_capacity", population <= 128 && s.particles.dropped() > 0);
-        const auto image = m_view->grabFramebuffer();
-        if (image.isNull() || !image.save(dir.filePath(name + ".png")))
-            return false;
-        QJsonObject entry;
-        entry["file"] = name + ".png";
-        entry["scenario"] = static_cast<int>(scenario);
-        entry["seconds"] = seconds;
-        entry["width"] = image.width();
-        entry["height"] = image.height();
-        entry["active_particles"] =
-            static_cast<int>(m_view->simulation.particles.particles().size());
-        entry["impacts"] = static_cast<int>(m_view->simulation.impactCount);
-        entry["shards"] = static_cast<int>(m_view->simulation.shatter.shards().size());
-        entry["shattered"] = m_view->simulation.shatter.shattered();
-        entry["state"] = static_cast<int>(m_view->simulation.state);
-        entry["gl_error"] = m_view->error;
-        const auto &p = m_view->simulation.parameters;
-        entry["seed"] = static_cast<int>(p.seed);
-        entry["emission_rate"] = p.emissionRate;
-        entry["lifetime"] = p.lifetime;
-        entry["capacity"] = static_cast<int>(p.particleLimit);
-        entry["restitution"] = p.restitution;
-        captures.append(entry);
-        return m_view->error.isEmpty();
-    };
-    using S = pulse::Scenario;
-    ok = capture("01_runner", S::Runner, .9f) && ok;
-    ok = capture("02_free_fall", S::FreeFall, .65f) && ok;
-    ok = capture("03_force_mass", S::ForceMass, 1.2f) && ok;
-    ok = capture("04_fixed_speed_gap", S::Gap, 1.8f) && ok;
-    ok = capture("04_gap_failure", S::Gap, 2.5f) && ok;
-    ok = capture("05_fixed_spike_shatter", S::SpikeImpact, 1.2f) && ok;
-    ok = capture("06_moving_spike_shatter", S::MovingSpike, 1.2f) && ok;
-    ok = capture("07_debris_flying", S::ShardLanding, .35f) && ok;
-    ok = capture("07_debris_settled", S::ShardLanding, 6.f) && ok;
-    ok = capture("08_game_trail", S::TrailLab, .9f) && ok;
-    ok = capture("08_game_trail_near_end", S::TrailLab, 3.15f) && ok;
-    ok = capture("08_game_trail_complete", S::TrailLab, 5.f) && ok;
-    ok = capture("09_impact_burst", S::ParticleBurst, .15f) && ok;
-    ok = capture("09_burst_expired", S::ParticleBurst, 2.f) && ok;
-    ok = capture("10_particles_seed7", S::ParticleLab, .7f) && ok;
-    m_view->simulation.parameters.seed = 19;
-    ok = capture("10_particles_seed19", S::ParticleLab, .7f) && ok;
-    m_view->simulation.parameters.seed = 7;
-    m_view->simulation.parameters.emissionRate = 0;
-    ok = capture("11_zero_emission", S::ParticleLab, .7f) && ok;
-    m_view->simulation.parameters.emissionRate = 3000;
-    m_view->simulation.parameters.particleLimit = 128;
-    ok = capture("12_capacity128", S::ParticleLab, .7f) && ok;
-    m_view->simulation.parameters = pulse::Parameters{};
-    m_view->simulation.parameters.lifetime = .2f;
-    ok = capture("15_lifetime02", S::ParticleLab, 1.f) && ok;
-    m_view->simulation.parameters.lifetime = 2;
-    ok = capture("16_lifetime2", S::ParticleLab, 1.f) && ok;
-    m_view->simulation.parameters = pulse::Parameters{};
-    ok = capture("17_runner_failure", S::Runner, 8.f) && ok;
-    m_view->simulation.parameters = pulse::Parameters{};
-    m_scenario->setCurrentIndex(0);
-    m_view->prepareCapture(S::Runner, .9f);
-    updateStats();
-    m_view->makeCurrent();
-    QJsonObject report;
-    report["renderer"] =
-        QString::fromLatin1(reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
-    report["opengl"] = QString::fromLatin1(reinterpret_cast<const char *>(glGetString(GL_VERSION)));
-    QElapsedTimer timer;
-    timer.start();
-    for (int i = 0; i < 60; ++i) {
-        if (m_view->grabFramebuffer().isNull()) ok = false;
-        m_view->makeCurrent();
-        glFinish();
-    }
-    report["paused_runner_render_fps"] = 60000.0 / std::max<qint64>(1, timer.elapsed());
-    m_view->doneCurrent();
-    m_view->simulation.parameters.emissionRate = 1000;
-    m_view->prepareCapture(S::ParticleLab, 1.2f);
-    timer.restart();
-    for (int i = 0; i < 60; ++i) {
-        for (int step = 0; step < 2; ++step)
-            m_view->simulation.tick(1.f / 120);
-        if (m_view->grabFramebuffer().isNull()) ok = false;
-        m_view->makeCurrent();
-        glFinish();
-        m_view->doneCurrent();
-    }
-    report["two_emitters_update_and_render_fps"] = 60000.0 / std::max<qint64>(1, timer.elapsed());
-    m_view->simulation.parameters = pulse::Parameters{};
-    m_scenario->setCurrentIndex(0);
-    m_view->prepareCapture(S::Runner, .9f);
-    updateStats();
-    ok = grab().save(dir.filePath("00_interface.png")) && ok;
-    report["captures"] = captures;
-    report["checks"] = checks;
-    report["scenario_count"] = static_cast<int>(pulse::Scenario::Count);
-    report["showcase_count"] = m_scenario->count();
-    report["success"] = ok;
-    QFile file(dir.filePath("capture_report.json"));
-    if (!file.open(QIODevice::WriteOnly))
-        return false;
-    file.write(QJsonDocument(report).toJson());
-    return ok;
 }

@@ -40,6 +40,10 @@ inline glm::mat4 perspective(float verticalFov, float aspectRatio, float nearPla
     return projection;
 }
 
+inline float mix(float start, float end, float t) {
+    return start * (1.f - t) + end * t;
+}
+
 inline glm::vec3 mix(const glm::vec3 &start, const glm::vec3 &end, float t) {
     return start * (1.f - t) + end * t;
 }

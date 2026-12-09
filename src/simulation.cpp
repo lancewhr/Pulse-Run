@@ -148,7 +148,6 @@ void Simulation::reset(Scenario chosen) {
     shatter.reset();
     particles.setCapacity(parameters.particleLimit);
     visualTime = 0;
-    impactCount = 0;
     manualBurstCount = 0;
     m_lastImpact = -1;
     steering = 0;
@@ -325,7 +324,6 @@ void Simulation::tick(float dt) {
             const glm::vec3 normal = runnerHitHazard
                 ? glm::normalize(contact.normal + glm::vec3(0, .55f, 0)) : contact.normal;
             particles.burst(position, normal, runnerHitHazard ? 48 : 90, e);
-            ++impactCount;
             m_lastImpact = visualTime;
         }
         if (runnerHitHazard && state == RunState::Playing) {

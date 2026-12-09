@@ -1,7 +1,6 @@
 #pragma once
 
 #include <GL/glew.h>
-#include <glm/vec3.hpp>
 
 class HdrTarget {
 public:
@@ -9,8 +8,6 @@ public:
     bool begin(int width, int height);
     void present(GLuint destination, bool toneMapping, float exposure, int outputWidth = 0, int outputHeight = 0,
                  bool bloom = false);
-    glm::vec3 readBrightestPixel() const;
-    int samples() const { return m_samples; }
     void release();
 
 private:

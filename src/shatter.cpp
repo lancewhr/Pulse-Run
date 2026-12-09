@@ -1,4 +1,5 @@
 #include "shatter.h"
+#include "utils/graphicsmath.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -172,9 +173,10 @@ void ShatterSystem::breakSphere(glm::vec3 center, float radius, glm::vec3 impact
     for (int y = 0; y < bands; ++y) {
         for (int x = 0; x < slices; ++x) {
             auto surface = [&](float u, float v) {
-                const float phi = glm::mix(longitude[x], longitude[x + 1], u);
-                const float theta = glm::mix(glm::mix(latitude[y][x], latitude[y][x + 1], u),
-                    glm::mix(latitude[y + 1][x], latitude[y + 1][x + 1], u), v);
+                const float phi = GraphicsMath::mix(longitude[x], longitude[x + 1], u);
+                const float north = GraphicsMath::mix(latitude[y][x], latitude[y][x + 1], u);
+                const float south = GraphicsMath::mix(latitude[y + 1][x], latitude[y + 1][x + 1], u);
+                const float theta = GraphicsMath::mix(north, south, v);
                 return radius * glm::vec3(std::sin(theta) * std::cos(phi), std::cos(theta),
                                           std::sin(theta) * std::sin(phi));
             };

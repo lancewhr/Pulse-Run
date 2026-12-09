@@ -1,15 +1,16 @@
 #include "particles.h"
+#include "utils/graphicsmath.h"
 #include <algorithm>
 #include <cmath>
 
 namespace pulse {
 
 float Particle::alpha() const { return glm::clamp(1.f - age / lifetime, 0.f, 1.f); }
-float Particle::size() const { return glm::mix(endSize, startSize, alpha()); }
+float Particle::size() const { return GraphicsMath::mix(endSize, startSize, alpha()); }
 glm::vec4 Particle::color() const {
     const float a = alpha();
     const float opacity = style == ParticleStyle::Spray ? std::pow(a, 1.3f) * glm::smoothstep(0.f, .015f, age) * .9f : a;
-    return glm::vec4(glm::mix(endColor, startColor, a), opacity);
+    return glm::vec4(GraphicsMath::mix(endColor, startColor, a), opacity);
 }
 
 ParticleSystem::ParticleSystem(std::size_t capacity, std::uint32_t seed)
@@ -76,7 +77,7 @@ void ParticleSystem::trail(float dt, const glm::vec3 &from, const glm::vec3 &to,
     for (std::size_t i = 0; i < attempt; ++i) {
         Particle p;
         p.position =
-            glm::mix(from, to, (i + .5f) / std::max<std::size_t>(count, 1)) + direction() * .025f;
+            GraphicsMath::mix(from, to, (i + .5f) / std::max<std::size_t>(count, 1)) + direction() * .025f;
         p.velocity = settings.velocity + direction() * (.1f + settings.speed * .25f * random());
         p.style = settings.style;
         if (p.style == ParticleStyle::Spray) {

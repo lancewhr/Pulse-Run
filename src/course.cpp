@@ -65,16 +65,6 @@ void readCells(const QJsonObject &root, Course &course) {
             throw std::runtime_error(QString("Duplicate cell in row %1, lane %2").arg(row).arg(lane).toStdString());
         course.cell(row, lane) = {kind, kind == CellKind::Moving ? readSweep(object.value("motion").toObject()) : Sweep{}};
     }
-    if (root.contains("referenceRoute") && !root.value("referenceRoute").isArray())
-        throw std::runtime_error("Expected a referenceRoute array");
-    for (const auto value : root.value("referenceRoute").toArray()) {
-        const auto object = value.toObject();
-        const int row = integer(object, "row", 1, course.finishRow() - 1);
-        const int lane = integer(object, "lane", -1, 1);
-        const int through = object.contains("throughRow")
-            ? integer(object, "throughRow", row, course.finishRow() - 1) : row;
-        course.referenceRoute.push_back({row, lane, through});
-    }
 }
 
 // Open files saved by the row-based editor. Each legacy gap becomes two editable cells per lane.
@@ -110,7 +100,6 @@ void readLegacyEvents(const QJsonObject &root, Course &course) {
                     if (column != lane && course.cell(row, column).kind == CellKind::Empty) anchor = column;
             putLegacyCell(course, row, anchor, {CellKind::Moving, move});
         }
-        course.referenceRoute.push_back({row, lane, through});
     }
 }
 
@@ -122,11 +111,6 @@ bool Course::removeRows(int first, int last) {
     const int count = last - first + 1;
     if (!editable(first) || !editable(last) || count <= 0 || finishRow() - count < 2) return false;
     rows.erase(rows.begin() + first, rows.begin() + last + 1);
-    std::erase_if(referenceRoute, [=](const RoutePoint &point) { return point.row >= first && point.row <= last; });
-    for (auto &point : referenceRoute) {
-        if (point.row > last) point.row -= count;
-        point.throughRow -= std::clamp(point.throughRow - first + 1, 0, count);
-    }
     return true;
 }
 
@@ -140,15 +124,6 @@ SweepMotion Course::sweepMotion(const Sweep &move) const {
 
 float SweepMotion::position(double seconds) const {
     return center + amplitude * std::sin(static_cast<float>(seconds * angularSpeed + phase));
-}
-
-// Used by validation and capture. Normal gameplay never steers toward these lanes.
-float Course::routeTarget(float z) const {
-    for (const auto &point : referenceRoute) {
-        const float clearance = point.throughRow == point.row ? 1.3f : 2.6f;
-        if (z > rowZ(point.throughRow) - clearance) return point.lane * 2.f;
-    }
-    return referenceRoute.empty() ? 0.f : referenceRoute.back().lane * 2.f;
 }
 
 QString validateCourse(const Course &course) {
@@ -208,7 +183,6 @@ bool loadCourse(const QString &path, Course &course, QString &error) {
         error = QString::fromUtf8(exception.what());
         return false;
     }
-    std::ranges::sort(candidate.referenceRoute, {}, &RoutePoint::row);
     error = validateCourse(candidate);
     if (!error.isEmpty()) return false;
     course = std::move(candidate);
@@ -233,16 +207,10 @@ bool saveCourse(const QString &path, const Course &course, QString &error) {
             cells.append(object);
         }
     }
-    QJsonArray route;
-    for (const auto &point : course.referenceRoute) {
-        QJsonObject object{{"row", point.row}, {"lane", point.lane}};
-        if (point.throughRow != point.row) object["throughRow"] = point.throughRow;
-        route.append(object);
-    }
     const auto data = QJsonDocument(QJsonObject{{"version", 2}, {"finishRow", course.finishRow()},
         {"bpm", course.bpm}, {"firstBeatOffsetSeconds", course.firstBeatOffsetSeconds},
         {"beatSyncedRunner", course.beatSyncedRunner},
-        {"cells", cells}, {"referenceRoute", route}}).toJson();
+        {"cells", cells}}).toJson();
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
         error = file.errorString();
@@ -280,17 +248,5 @@ const DefaultCourse &startupCourse() {
 
 const Course &defaultCourse() { return startupCourse().course; }
 QString defaultCourseFile() { return startupCourse().path; }
-
-const Course &referenceCourse() {
-    static const Course course = [] {
-        initCourseResource();
-        Course result;
-        QString error;
-        if (!loadCourse(":/levels/main.json", result, error))
-            throw std::runtime_error(error.toStdString());
-        return result;
-    }();
-    return course;
-}
 
 } // namespace pulse

@@ -12,7 +12,6 @@ class Window : public QMainWindow {
   public:
     Window();
     Viewport *viewport() const { return m_view; }
-    bool captureSuite(const QString &directory);
 
   protected:
     void closeEvent(QCloseEvent *event) override;

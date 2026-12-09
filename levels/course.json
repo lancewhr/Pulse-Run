@@ -4,6 +4,16 @@
     "cells": [
         {
             "lane": -1,
+            "row": 1,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 1,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
             "row": 2,
             "type": "gap"
         },
@@ -15,32 +25,32 @@
         {
             "lane": -1,
             "row": 3,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": 1,
             "row": 3,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": -1,
             "row": 4,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": 1,
             "row": 4,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": -1,
             "row": 5,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": 1,
             "row": 5,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": -1,
@@ -65,47 +75,37 @@
         {
             "lane": -1,
             "row": 8,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": 1,
             "row": 8,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": -1,
             "row": 9,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": 1,
             "row": 9,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": -1,
-            "row": 10,
-            "type": "gap"
-        },
-        {
-            "lane": 0,
             "row": 10,
             "type": "glass"
         },
         {
             "lane": 1,
             "row": 10,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": -1,
             "row": 11,
             "type": "gap"
-        },
-        {
-            "lane": 0,
-            "row": 11,
-            "type": "glass"
         },
         {
             "lane": 1,
@@ -118,11 +118,6 @@
             "type": "gap"
         },
         {
-            "lane": 0,
-            "row": 12,
-            "type": "glass"
-        },
-        {
             "lane": 1,
             "row": 12,
             "type": "gap"
@@ -130,57 +125,37 @@
         {
             "lane": -1,
             "row": 13,
-            "type": "fixed"
-        },
-        {
-            "lane": 0,
-            "row": 13,
-            "type": "glass"
+            "type": "gap"
         },
         {
             "lane": 1,
             "row": 13,
-            "type": "fixed"
+            "type": "gap"
         },
         {
             "lane": -1,
             "row": 14,
-            "type": "fixed"
-        },
-        {
-            "lane": 0,
-            "row": 14,
-            "type": "glass"
+            "type": "gap"
         },
         {
             "lane": 1,
             "row": 14,
-            "type": "fixed"
+            "type": "gap"
         },
         {
             "lane": -1,
             "row": 15,
-            "type": "glass"
-        },
-        {
-            "lane": 0,
-            "row": 15,
-            "type": "glass"
+            "type": "gap"
         },
         {
             "lane": 1,
             "row": 15,
-            "type": "fixed"
+            "type": "gap"
         },
         {
             "lane": -1,
             "row": 16,
-            "type": "glass"
-        },
-        {
-            "lane": 0,
-            "row": 16,
-            "type": "glass"
+            "type": "gap"
         },
         {
             "lane": 1,
@@ -189,11 +164,6 @@
         },
         {
             "lane": -1,
-            "row": 17,
-            "type": "glass"
-        },
-        {
-            "lane": 0,
             "row": 17,
             "type": "gap"
         },
@@ -210,94 +180,1089 @@
         {
             "lane": 0,
             "row": 18,
-            "type": "gap"
+            "type": "glass"
         },
         {
             "lane": 1,
             "row": 18,
             "type": "gap"
-        }
-    ],
-    "finishRow": 80,
-    "firstBeatOffsetSeconds": 0,
-    "referenceRoute": [
-        {
-            "lane": 1,
-            "row": 10,
-            "throughRow": 11
-        },
-        {
-            "lane": 0,
-            "row": 18
         },
         {
             "lane": -1,
+            "row": 19,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 19,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 19,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 20,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 20,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 21,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 21,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 22,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 22,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
             "row": 23,
-            "throughRow": 24
+            "type": "fixed"
         },
         {
             "lane": -1,
-            "row": 28
+            "row": 24,
+            "type": "fixed"
         },
         {
-            "lane": 1,
-            "row": 32
+            "lane": -1,
+            "row": 25,
+            "type": "gap"
         },
         {
             "lane": 0,
-            "row": 35
+            "row": 25,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 26,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 26,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 27,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 28,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 28,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 29,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 29,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 30,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 30,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 30,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 31,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "motion": {
+                "endLane": -1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": 0
+            },
+            "row": 32,
+            "type": "moving"
+        },
+        {
+            "lane": 1,
+            "row": 32,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 33,
+            "type": "fixed"
+        },
+        {
+            "lane": 1,
+            "row": 33,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 34,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 34,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 35,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "motion": {
+                "endLane": 0,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": 1
+            },
+            "row": 35,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 36,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 36,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 36,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 37,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 37,
+            "type": "fixed"
+        },
+        {
+            "lane": 1,
+            "row": 37,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 38,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 38,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 38,
+            "type": "glass"
         },
         {
             "lane": -1,
             "row": 39,
-            "throughRow": 40
-        },
-        {
-            "lane": 1,
-            "row": 44
+            "type": "fixed"
         },
         {
             "lane": 0,
-            "row": 47
+            "row": 39,
+            "type": "glass"
         },
         {
             "lane": 1,
-            "row": 50
-        },
-        {
-            "lane": 0,
-            "row": 53
+            "row": 39,
+            "type": "gap"
         },
         {
             "lane": -1,
-            "row": 56
+            "motion": {
+                "endLane": 1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": -1
+            },
+            "row": 40,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 42,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 42,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 42,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 43,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 43,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 44,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 44,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 45,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 45,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "motion": {
+                "endLane": 0,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": 1
+            },
+            "row": 45,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 46,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 46,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 47,
+            "type": "fixed"
+        },
+        {
+            "lane": 1,
+            "row": 47,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "motion": {
+                "endLane": -1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": 0
+            },
+            "row": 48,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 49,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 49,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 49,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 50,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "motion": {
+                "endLane": 1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": 0
+            },
+            "row": 50,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 51,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 51,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 52,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 52,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 53,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 53,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 53,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 54,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 54,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 54,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 55,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 55,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 55,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 56,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 56,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 56,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 57,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 57,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 58,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 58,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 59,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 59,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 60,
+            "type": "gap"
         },
         {
             "lane": 1,
             "row": 60,
-            "throughRow": 61
+            "type": "gap"
         },
         {
             "lane": -1,
-            "row": 65
+            "row": 61,
+            "type": "gap"
         },
         {
             "lane": 1,
-            "row": 69
+            "row": 61,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 62,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 63,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 63,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 64,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 64,
+            "type": "gap"
         },
         {
             "lane": -1,
-            "row": 73
+            "motion": {
+                "endLane": 1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": -1
+            },
+            "row": 66,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 67,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 67,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 67,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 68,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 68,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 68,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 69,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 69,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 69,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 70,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "motion": {
+                "endLane": 1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": 0
+            },
+            "row": 70,
+            "type": "moving"
+        },
+        {
+            "lane": -1,
+            "row": 71,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 71,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 71,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 72,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 72,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 73,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 73,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 73,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 74,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 74,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 75,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 75,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 76,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 76,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 77,
+            "type": "gap"
         },
         {
             "lane": 0,
             "row": 77,
-            "throughRow": 78
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 78,
+            "type": "gap"
         },
         {
             "lane": 0,
-            "row": 79
+            "row": 78,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 78,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 79,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 79,
+            "type": "fixed"
+        },
+        {
+            "lane": -1,
+            "row": 80,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 80,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 80,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 81,
+            "type": "fixed"
+        },
+        {
+            "lane": 1,
+            "row": 81,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 82,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 82,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 83,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 83,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 84,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 84,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 84,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 85,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 85,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 85,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 86,
+            "type": "fixed"
+        },
+        {
+            "lane": 0,
+            "row": 86,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 86,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 87,
+            "type": "fixed"
+        },
+        {
+            "lane": 0,
+            "row": 87,
+            "type": "fixed"
+        },
+        {
+            "lane": 1,
+            "row": 87,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 88,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 88,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 88,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 89,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 89,
+            "type": "fixed"
+        },
+        {
+            "lane": 1,
+            "row": 89,
+            "type": "fixed"
+        },
+        {
+            "lane": -1,
+            "row": 90,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 90,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 90,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 91,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 91,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 91,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 92,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 92,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 92,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 93,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 93,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 93,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 94,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 94,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 94,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "row": 95,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 95,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 95,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 96,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 96,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 97,
+            "type": "gap"
+        },
+        {
+            "lane": 1,
+            "row": 98,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 99,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 99,
+            "type": "gap"
+        },
+        {
+            "lane": -1,
+            "row": 100,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 100,
+            "type": "glass"
+        },
+        {
+            "lane": 1,
+            "row": 100,
+            "type": "gap"
+        },
+        {
+            "lane": 0,
+            "row": 101,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 102,
+            "type": "glass"
+        },
+        {
+            "lane": -1,
+            "motion": {
+                "endLane": 1,
+                "periodBeats": 4,
+                "startBeat": 0,
+                "startLane": -1
+            },
+            "row": 103,
+            "type": "moving"
+        },
+        {
+            "lane": 0,
+            "row": 103,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 104,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 105,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 106,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 107,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 108,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 109,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 110,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 111,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 112,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 113,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 114,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 115,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 116,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 117,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 118,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 119,
+            "type": "glass"
+        },
+        {
+            "lane": 0,
+            "row": 120,
+            "type": "glass"
         }
     ],
+    "finishRow": 121,
+    "firstBeatOffsetSeconds": 0,
     "version": 2
 }

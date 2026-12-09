@@ -29,11 +29,8 @@ class Viewport : public QOpenGLWidget {
     void playtestCourse(const pulse::Course &course);
     void togglePause();
     void burst();
-    void prepareCapture(pulse::Scenario scenario, float seconds);
     void finish();
-    bool verifyMerge(const QString &directory);
     void advanceFrame(double elapsed);
-    bool initialized() const { return m_initialized; }
   signals:
     void statsChanged();
 
